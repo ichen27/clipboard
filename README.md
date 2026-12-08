@@ -30,7 +30,7 @@ Not in this version: questions that depend on an earlier answer, forms with seve
 
 | Path | What it is |
 | --- | --- |
-| `app/` | The app's source, exactly as it is sent to Slice OS. `server.ts` holds every table and route, `screens/` the member screens, `open/` the screen for people outside Slice, `parts/` plain modules with tests of their own. `guide.md` is the guide members read. |
+| `app/` | The app's source, exactly as it is sent to Slice OS. `server.ts` holds every table and route, `screens/` the member screens, `open/` the screen for people outside Slice, `parts/` plain modules with tests of their own. `guide.md` is the guide members read. `screens/demo.tsx` and `parts/demo.js` are the demo: a made-up form and answers kept in the browser, never saved. |
 | `scripts/` | Fetching Slice OS's build code, building the app with it, the local preview, the publisher, and the sample writer. |
 | `tests/` | Tests for the server and the plain modules (`*.test.mjs`), and browser tests against the local preview (`e2e/`). |
 | `docs/` | [Pictures](docs/images/README.md), a [sample form with its CSV](docs/sample/README.md), the [design](docs/superpowers/specs/2026-12-07-clipboard-design.md) and the [plan](docs/superpowers/plans/2026-12-07-clipboard.md) it was built from. |

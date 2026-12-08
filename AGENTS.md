@@ -19,6 +19,7 @@ Repository: <https://github.com/ichen27/clipboard> (public, MIT). A member app f
 - `scripts/slice-os.mjs`: fetches Slice OS's code at a pinned commit into `.slice-os/`. `scripts/build.mjs` builds the app with it. The check, the bundle, the tests and the local preview all go through `build.mjs`.
 - `tests/helpers/app.mjs`: runs the built server module on a local D1 database, as a made-up member, one of the people who run the app, or someone outside Slice.
 - `scripts/dev-server.mjs`: the local preview (`npm run dev`, port 4176). It plays Slice OS's door with made-up members, using Slice OS's own code for the headers it sets and for which addresses are open. `tests/e2e/` are browser tests against it (Playwright with axe); they start their own preview on port 4177 with its own empty database.
+- `app/screens/demo.tsx` and `app/parts/demo.js` are the Demo section: a made-up form and ten made-up answers, drawn with the real form, summary and table (`parts/answers-view.tsx`, shared with the answers screen) and kept in the page. It sends nothing to the server. `checkDemo` checks a sent answer the way `checkAnswers` in `server.ts` does; `tests/demo.test.mjs` holds the two to the same problems and holds the made-up answers to what the server keeps, so change them together. Everyone in it is made up (`example.com`).
 - `docs/images/` are pictures the browser tests take; `docs/sample/` is written by `scripts/sample.mjs` and checked by `tests/sample.test.mjs`.
 - `scripts/slice.mjs`: publishes as the owner, through Slice OS's own tools.
 

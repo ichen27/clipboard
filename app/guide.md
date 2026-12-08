@@ -2,6 +2,10 @@
 
 Make a form, share it by a link or a QR code, and read the answers.
 
+## See the demo
+
+**Demo** in the bar shows a made-up retreat sign-up form with ten made-up answers: the form as a member fills it in, the summary, the table and the CSV file. You can send an answer to it or delete one. It stays on that page and nothing is saved; **Start over** puts it back.
+
 ## Making a form
 
 On **Forms**, choose **New form**. Give it a title and say who fills it in:
