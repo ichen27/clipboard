@@ -1,8 +1,527 @@
-import { serve } from "@slice/server";
+// Clipboard's server code: every table and every address under /api/.
+//
+// The app keeps tables of its own and not the kit's lists, because a form's owner must read
+// answers that other people added, which a list's rules cannot say. So nothing here is checked
+// by Slice OS on the app's behalf: EVERY route decides for itself who is asking, with `roleOn`
+// for a form's owner and helpers, `me.manager` for the people who run the app, and `outside`
+// for people outside Slice. Slice OS says who is asking; nothing from the page is trusted.
+import { refuse, serve } from "@slice/server";
+
+// ---- What is kept ---------------------------------------------------------------------------
+
+type Me = { id: string; name: string; manager: boolean; powers: string[] };
+type Statement = {
+  bind(...values: unknown[]): Statement;
+  first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+};
+type Database = { prepare(sql: string): Statement; batch(statements: Statement[]): Promise<unknown> };
+type Asked = {
+  me: Me;
+  outside: boolean;
+  db: Database;
+  params: Record<string, string>;
+  body: unknown;
+  url: URL;
+};
+
+type Kind = "short" | "long" | "one" | "any" | "yesno" | "number" | "scale" | "date" | "email";
+type Choice = { id: string; label: string; removed: boolean };
+type Question = {
+  /** Made in the browser and never reused on the form: answers are kept by it. */
+  id: string;
+  kind: Kind;
+  label: string;
+  help: string;
+  required: boolean;
+  /** Taken off the form, but kept because answers were given to it. */
+  removed: boolean;
+  choices?: Choice[];
+  min?: number | null;
+  max?: number | null;
+  top?: 5 | 10;
+  low?: string;
+  high?: string;
+};
+type Body = { description: string; purpose: string; thanks: string; questions: Question[] };
+type FormRow = {
+  id: string;
+  owner_id: string;
+  owner_name: string;
+  title: string;
+  audience: "members" | "anyone";
+  named: number;
+  state: "draft" | "open" | "closed";
+  body: string;
+  made: string;
+  changed: string;
+};
+
+const MOST = {
+  title: 200,
+  forms: 50,
+  /** Questions on a form, and questions kept in all, the removed ones included. */
+  questions: 50,
+  kept: 100,
+  label: 200,
+  help: 500,
+  choices: 30,
+  choicesKept: 60,
+  choice: 100,
+  description: 2000,
+  line: 300,
+  end: 40,
+  helpers: 20,
+};
+const KINDS: readonly Kind[] = ["short", "long", "one", "any", "yesno", "number", "scale", "date", "email"];
+/** An ID a question or a choice is kept by. It is a key in every answer, so it is kept plain. */
+const ID = /^[a-z0-9]{6,12}$/;
+const NONE = "There is no form here.";
+const THANKS = "Thank you. Your answer was sent.";
+
+// No table has a row ID, so none keeps the order its rows arrived in. On an anonymous form that
+// order would link a member's note in `answered` to their answer in `answers`.
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS forms (
+     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, owner_name TEXT NOT NULL, title TEXT NOT NULL,
+     audience TEXT NOT NULL, named INTEGER NOT NULL, state TEXT NOT NULL, body TEXT NOT NULL,
+     made TEXT NOT NULL, changed TEXT NOT NULL) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS forms_owner ON forms (owner_id)`,
+  `CREATE TABLE IF NOT EXISTS helpers (
+     form_id TEXT NOT NULL, member_id TEXT NOT NULL, member_name TEXT NOT NULL,
+     PRIMARY KEY (form_id, member_id)) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS helpers_member ON helpers (member_id)`,
+  `CREATE TABLE IF NOT EXISTS answers (
+     id TEXT PRIMARY KEY, form_id TEXT NOT NULL, member_id TEXT, member_name TEXT,
+     at TEXT, changed TEXT, body TEXT NOT NULL) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS answers_form ON answers (form_id, id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS answers_member ON answers (form_id, member_id) WHERE member_id IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS answered (
+     form_id TEXT NOT NULL, member_id TEXT NOT NULL,
+     PRIMARY KEY (form_id, member_id)) WITHOUT ROWID`,
+];
+
+const made = new WeakSet<object>();
+/** Makes the tables the first time this instance is handed a database. */
+async function ready(db: Database) {
+  if (made.has(db)) return;
+  await db.batch(TABLES.map((sql) => db.prepare(sql)));
+  made.add(db);
+}
+
+// ---- Small checks ---------------------------------------------------------------------------
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** What was sent, as an object, or a refusal. */
+function sentObject(body: unknown): Record<string, unknown> {
+  if (!isObject(body)) throw refuse(400, "Send the form as JSON.");
+  return body;
+}
+
+/** Text of 1 to `most` characters once trimmed, or a refusal in `sentence`. */
+function needText(value: unknown, most: number, sentence: string): string {
+  if (typeof value !== "string") throw refuse(400, sentence);
+  const text = value.trim();
+  if (text.length < 1 || text.length > most) throw refuse(400, sentence);
+  return text;
+}
+
+const now = () => new Date().toISOString();
+
+/** Text of up to `most` characters once trimmed; nothing sent is no text. */
+function someText(value: unknown, most: number, sentence: string): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw refuse(400, sentence);
+  const text = value.trim();
+  if (text.length > most) throw refuse(400, sentence);
+  return text;
+}
+
+// ---- A form's questions ---------------------------------------------------------------------
+
+/** One question as it is kept: only what its kind has, whatever else was sent. */
+function checkQuestion(sent: unknown, at: number): Question {
+  const where = `Question ${at}: `;
+  const no = (sentence: string) => refuse(400, where + sentence);
+  if (!isObject(sent)) throw no("it is not a question.");
+  if (typeof sent.id !== "string" || !ID.test(sent.id)) throw no("its ID is not one a form can keep.");
+  if (!KINDS.includes(sent.kind as Kind)) throw no("choose a kind of question.");
+  const question: Question = {
+    id: sent.id,
+    kind: sent.kind as Kind,
+    label: needText(sent.label, MOST.label, `${where}write the question, in up to ${MOST.label} characters.`),
+    help: someText(sent.help, MOST.help, `${where}keep the help to ${MOST.help} characters.`),
+    required: sent.required === true,
+    removed: sent.removed === true,
+  };
+  if (question.kind === "one" || question.kind === "any") {
+    if (!Array.isArray(sent.choices)) throw no("write at least two choices.");
+    if (sent.choices.length > MOST.choicesKept) throw no(`a question can have up to ${MOST.choices} choices.`);
+    const seen = new Set<string>();
+    question.choices = sent.choices.map((choice: unknown) => {
+      if (!isObject(choice) || typeof choice.id !== "string" || !ID.test(choice.id) || seen.has(choice.id))
+        throw no("one of its choices cannot be kept.");
+      seen.add(choice.id);
+      return {
+        id: choice.id,
+        label: needText(choice.label, MOST.choice, `${where}write each choice, in up to ${MOST.choice} characters.`),
+        removed: choice.removed === true,
+      };
+    });
+    const offered = question.choices.filter((choice) => !choice.removed).length;
+    if (!question.removed && offered < 2) throw no("write at least two choices.");
+    if (offered > MOST.choices) throw no(`a question can have up to ${MOST.choices} choices.`);
+  }
+  if (question.kind === "number") {
+    const bound = (value: unknown) => {
+      if (value === undefined || value === null) return null;
+      if (typeof value !== "number" || !Number.isFinite(value)) throw no("its lowest and highest must be numbers.");
+      return value;
+    };
+    question.min = bound(sent.min);
+    question.max = bound(sent.max);
+    if (question.min !== null && question.max !== null && question.min > question.max)
+      throw no("the lowest number is above the highest.");
+  }
+  if (question.kind === "scale") {
+    if (sent.top !== 5 && sent.top !== 10) throw no("a scale goes to 5 or to 10.");
+    question.top = sent.top;
+    question.low = someText(sent.low, MOST.end, `${where}keep each end's label to ${MOST.end} characters.`);
+    question.high = someText(sent.high, MOST.end, `${where}keep each end's label to ${MOST.end} characters.`);
+  }
+  return question;
+}
+
+/**
+ * A form's questions and settings as they will be kept, from what was sent and what is kept now.
+ * Once a form has answers, nothing an answer may point at is ever dropped: a question or a
+ * choice that was left out stays, marked removed, so the answers given to it still read.
+ */
+function checkBody(sent: unknown, kept: Body, hasAnswers: boolean): Body {
+  if (!isObject(sent)) throw refuse(400, "Send the form's questions and settings.");
+  if (!Array.isArray(sent.questions)) throw refuse(400, "Send the form's questions as a list.");
+  if (sent.questions.length > MOST.kept) throw refuse(400, `A form can have up to ${MOST.questions} questions.`);
+  const seen = new Set<string>();
+  let questions = sent.questions.map((item: unknown, index: number) => {
+    const question = checkQuestion(item, index + 1);
+    if (seen.has(question.id)) throw refuse(400, `Question ${index + 1}: it has the same ID as another question.`);
+    seen.add(question.id);
+    return question;
+  });
+  if (hasAnswers) {
+    for (const was of kept.questions) {
+      const is = questions.find((question) => question.id === was.id);
+      if (!is) questions.push({ ...was, removed: true });
+      else if (is.choices && was.choices && is.kind === was.kind)
+        for (const choice of was.choices)
+          if (!is.choices.some((one) => one.id === choice.id)) is.choices.push({ ...choice, removed: true });
+    }
+  } else {
+    questions = questions
+      .filter((question) => !question.removed)
+      .map((question) =>
+        question.choices ? { ...question, choices: question.choices.filter((choice) => !choice.removed) } : question,
+      );
+  }
+  if (questions.filter((question) => !question.removed).length > MOST.questions)
+    throw refuse(400, `A form can have up to ${MOST.questions} questions.`);
+  if (questions.length > MOST.kept)
+    throw refuse(400, "This form has had too many questions to keep another. Make a new form.");
+  return {
+    description: someText(sent.description, MOST.description, "Keep the description to 2,000 characters."),
+    purpose: someText(sent.purpose, MOST.line, `Keep what happens to the answers to ${MOST.line} characters.`),
+    thanks: someText(sent.thanks, MOST.line, `Keep the thank-you line to ${MOST.line} characters.`) || THANKS,
+    questions,
+  };
+}
+
+/**
+ * Why a form cannot be open as it stands, or null when it can. Asked when a form is opened, and
+ * again when an open form is saved, so an open form is never one that could not have opened.
+ */
+function cannotOpen(audience: FormRow["audience"], body: Body): string | null {
+  const asked = body.questions.filter((question) => !question.removed);
+  if (asked.length === 0) return "Add a question before opening this form.";
+  if (audience !== "anyone") return null;
+  if (!body.purpose) return "Write what happens to the answers before opening this form.";
+  // A tripwire against a mistake, not a protection: anyone can open such a page, and it sits
+  // at Slice's address.
+  const at = asked.findIndex((question) => /pass(word|code)/i.test(`${question.label} ${question.help}`));
+  return at < 0 ? null : `A form for anyone cannot ask for a password. Change question ${at + 1}.`;
+}
+
+// ---- Who may do what to a form --------------------------------------------------------------
+
+type Role = "owner" | "helper";
+
+/** What the person asking is on this form, or null: not its owner, not one of its helpers. */
+async function roleOn(db: Database, me: Me, form: FormRow | null): Promise<Role | null> {
+  if (!form) return null;
+  if (form.owner_id === me.id) return "owner";
+  const helps = await db
+    .prepare("SELECT 1 AS yes FROM helpers WHERE form_id = ? AND member_id = ?")
+    .bind(form.id, me.id)
+    .first();
+  return helps ? "helper" : null;
+}
+
+const formRow = (db: Database, id: string) =>
+  db.prepare("SELECT * FROM forms WHERE id = ?").bind(id).first<FormRow>();
+
+/**
+ * The form and the asker's role on it. A form that does not exist and a form the asker has no
+ * part in get the same refusal, so an ID cannot be tested by guessing.
+ */
+async function needRole(db: Database, me: Me, id: string) {
+  const form = await formRow(db, id);
+  const role = await roleOn(db, me, form);
+  if (!form || !role) throw refuse(404, NONE);
+  return { form, role };
+}
+
+/** As `needRole`, for what only the owner may do. A helper knows the form, so is told why not. */
+async function needOwner(db: Database, me: Me, id: string) {
+  const { form, role } = await needRole(db, me, id);
+  if (role !== "owner") throw refuse(403, "Only the form's owner can do that.");
+  return form;
+}
+
+/** Only the people who run the app: its owners and editors on Slice OS. */
+function needManager(me: Me) {
+  if (!me.manager) throw refuse(403, "This is for the people who run the app.");
+}
+
+/** Everything kept for one form, deleted together. */
+const deleteForm = (db: Database, id: string) =>
+  db.batch(
+    ["answers", "answered", "helpers"]
+      .map((table) => db.prepare(`DELETE FROM ${table} WHERE form_id = ?`).bind(id))
+      .concat(db.prepare("DELETE FROM forms WHERE id = ?").bind(id)),
+  );
+
+/** A form as its owner and helpers are shown it. */
+async function shown(db: Database, form: FormRow, role: Role) {
+  const [count, helpers] = await Promise.all([
+    db.prepare("SELECT COUNT(*) AS n FROM answers WHERE form_id = ?").bind(form.id).first<{ n: number }>(),
+    db
+      .prepare("SELECT member_id AS id, member_name AS name FROM helpers WHERE form_id = ? ORDER BY member_name")
+      .bind(form.id)
+      .all<{ id: string; name: string }>(),
+  ]);
+  return {
+    id: form.id,
+    title: form.title,
+    audience: form.audience,
+    named: form.named === 1,
+    state: form.state,
+    body: JSON.parse(form.body) as Body,
+    owner: { id: form.owner_id, name: form.owner_name },
+    role,
+    answers: count?.n ?? 0,
+    helpers: helpers.results,
+    made: form.made,
+    changed: form.changed,
+  };
+}
+
+// ---- The addresses --------------------------------------------------------------------------
 
 export default serve({
   data: {},
   api: {
-    "GET /api/forms": async () => ({ forms: [] }),
+    /** The asker's own forms and those they help with, the latest change first. */
+    "GET /api/forms": async ({ me, db }: Asked) => {
+      await ready(db);
+      const { results } = await db
+        .prepare(
+          `SELECT f.id, f.title, f.audience, f.named, f.state, f.changed, f.owner_id,
+                  (SELECT COUNT(*) FROM answers a WHERE a.form_id = f.id) AS answers
+             FROM forms f
+            WHERE f.owner_id = ?1
+               OR EXISTS (SELECT 1 FROM helpers h WHERE h.form_id = f.id AND h.member_id = ?1)
+            ORDER BY f.changed DESC, f.id`,
+        )
+        .bind(me.id)
+        .all<FormRow & { answers: number }>();
+      return {
+        forms: results.map((form) => ({
+          id: form.id,
+          title: form.title,
+          audience: form.audience,
+          named: form.named === 1,
+          state: form.state,
+          answers: form.answers,
+          changed: form.changed,
+          role: form.owner_id === me.id ? "owner" : "helper",
+        })),
+      };
+    },
+
+    /** A new form, as a draft with no questions. Whoever makes it owns it. */
+    "POST /api/forms": async ({ me, db, body }: Asked) => {
+      await ready(db);
+      const sent = sentObject(body);
+      const title = needText(sent.title, MOST.title, `Give the form a title of up to ${MOST.title} characters.`);
+      if (sent.audience !== "members" && sent.audience !== "anyone")
+        throw refuse(400, "Choose who fills the form in: members of Slice, or anyone with the link.");
+      const has = await db.prepare("SELECT COUNT(*) AS n FROM forms WHERE owner_id = ?").bind(me.id).first<{ n: number }>();
+      if ((has?.n ?? 0) >= MOST.forms)
+        throw refuse(409, `You have ${MOST.forms} forms, which is the most one member can have. Delete one first.`);
+      const at = now();
+      const form: FormRow = {
+        id: crypto.randomUUID(),
+        owner_id: me.id,
+        owner_name: me.name,
+        title,
+        audience: sent.audience,
+        // Nobody is identified on a form for anyone, so there is no name to record.
+        named: sent.audience === "members" && sent.named !== false ? 1 : 0,
+        state: "draft",
+        body: JSON.stringify({ description: "", purpose: "", thanks: THANKS, questions: [] } satisfies Body),
+        made: at,
+        changed: at,
+      };
+      await db
+        .prepare(
+          "INSERT INTO forms (id, owner_id, owner_name, title, audience, named, state, body, made, changed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(form.id, form.owner_id, form.owner_name, form.title, form.audience, form.named, form.state, form.body, form.made, form.changed)
+        .run();
+      return { form: await shown(db, form, "owner") };
+    },
+
+    /** One form, for its owner and helpers. */
+    "GET /api/forms/:id": async ({ me, db, params }: Asked) => {
+      await ready(db);
+      const { form, role } = await needRole(db, me, params.id);
+      return { form: await shown(db, form, role) };
+    },
+
+    /** Saves a form's title, questions and settings, for its owner and helpers. */
+    "PUT /api/forms/:id": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const { form, role } = await needRole(db, me, params.id);
+      const sent = sentObject(body);
+      const title = needText(sent.title, MOST.title, `Give the form a title of up to ${MOST.title} characters.`);
+      const has = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? LIMIT 1").bind(form.id).first();
+      const kept = JSON.parse(form.body) as Body;
+      const next = checkBody(sent.body, kept, has !== null);
+
+      let { audience, named } = form;
+      if (sent.audience !== undefined) {
+        if (sent.audience !== "members" && sent.audience !== "anyone")
+          throw refuse(400, "Choose who fills the form in: members of Slice, or anyone with the link.");
+        audience = sent.audience;
+      }
+      if (sent.named !== undefined) named = sent.named === true ? 1 : 0;
+      if (audience === "anyone") named = 0;
+      if (form.state === "open") {
+        const why = cannotOpen(audience, next);
+        if (why) throw refuse(409, `${why} The form is open, so close it first or keep it as it was.`);
+      }
+
+      const changed = now();
+      await db
+        .prepare("UPDATE forms SET title = ?, body = ?, audience = ?, named = ?, changed = ? WHERE id = ?")
+        .bind(title, JSON.stringify(next), audience, named, changed, form.id)
+        .run();
+      return { form: await shown(db, { ...form, title, body: JSON.stringify(next), audience, named, changed }, role) };
+    },
+
+    /** Opens a form, closes it, or makes it a draft again, for its owner and helpers. */
+    "POST /api/forms/:id/state": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const { form, role } = await needRole(db, me, params.id);
+      const to = sentObject(body).state;
+      if (to !== "draft" && to !== "open" && to !== "closed")
+        throw refuse(400, "A form is a draft, open or closed.");
+      if (to === "open") {
+        const why = cannotOpen(form.audience, JSON.parse(form.body) as Body);
+        if (why) throw refuse(409, why);
+      }
+      const changed = now();
+      await db.prepare("UPDATE forms SET state = ?, changed = ? WHERE id = ?").bind(to, changed, form.id).run();
+      return { form: await shown(db, { ...form, state: to, changed }, role) };
+    },
+
+    /** Names the members who help with a form: they can do all its owner can but this and deleting it. */
+    "PUT /api/forms/:id/helpers": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const form = await needOwner(db, me, params.id);
+      const sent = sentObject(body).helpers;
+      if (!Array.isArray(sent) || sent.length > MOST.helpers)
+        throw refuse(400, `Name up to ${MOST.helpers} helpers.`);
+      const helpers = new Map<string, string>();
+      for (const one of sent) {
+        if (!isObject(one)) throw refuse(400, "A helper is a member, by their ID and name.");
+        const id = needText(one.id, 100, "A helper is a member, by their ID and name.");
+        const name = needText(one.name, 200, "A helper is a member, by their ID and name.");
+        // The owner is the owner already.
+        if (id !== form.owner_id) helpers.set(id, name);
+      }
+      await db.batch([
+        db.prepare("DELETE FROM helpers WHERE form_id = ?").bind(form.id),
+        ...[...helpers].map(([id, name]) =>
+          db.prepare("INSERT INTO helpers (form_id, member_id, member_name) VALUES (?, ?, ?)").bind(form.id, id, name),
+        ),
+      ]);
+      return { form: await shown(db, form, "owner") };
+    },
+
+    /** Deletes a form and every answer to it. Only its owner can. */
+    "DELETE /api/forms/:id": async ({ me, db, params }: Asked) => {
+      await ready(db);
+      const form = await needOwner(db, me, params.id);
+      await deleteForm(db, form.id);
+      return { deleted: true };
+    },
+
+    // ---- For the people who run the app: every form, and no answers ----
+
+    "GET /api/all": async ({ me, db }: Asked) => {
+      needManager(me);
+      await ready(db);
+      const { results } = await db
+        .prepare(
+          `SELECT f.id, f.title, f.owner_id, f.owner_name, f.audience, f.named, f.state, f.changed,
+                  (SELECT COUNT(*) FROM answers a WHERE a.form_id = f.id) AS answers
+             FROM forms f ORDER BY f.changed DESC, f.id`,
+        )
+        .all<FormRow & { answers: number }>();
+      return {
+        forms: results.map((form) => ({
+          id: form.id,
+          title: form.title,
+          owner: { id: form.owner_id, name: form.owner_name },
+          audience: form.audience,
+          named: form.named === 1,
+          state: form.state,
+          answers: form.answers,
+          changed: form.changed,
+        })),
+      };
+    },
+
+    /** Closes any form: how the people who run the app stop one that should not be taking answers. */
+    "POST /api/all/:id/close": async ({ me, db, params }: Asked) => {
+      needManager(me);
+      await ready(db);
+      const form = await formRow(db, params.id);
+      if (!form) throw refuse(404, NONE);
+      await db.prepare("UPDATE forms SET state = 'closed', changed = ? WHERE id = ?").bind(now(), form.id).run();
+      return { closed: true };
+    },
+
+    "DELETE /api/all/:id": async ({ me, db, params }: Asked) => {
+      needManager(me);
+      await ready(db);
+      const form = await formRow(db, params.id);
+      if (!form) throw refuse(404, NONE);
+      await deleteForm(db, form.id);
+      return { deleted: true };
+    },
   },
 });
