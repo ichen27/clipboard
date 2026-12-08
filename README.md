@@ -12,7 +12,7 @@ More pictures, a sample form and the CSV it produces are in [docs/](docs/README.
 
 ## Status
 
-**Built and tested on a local preview. Not published to Slice OS yet.** Everything below works in the preview and is covered by the checks. Publishing is the owner's step and has not been done, so nothing has been tried on the live site: in particular, that a member who follows a form's link on a phone and signs in lands back on that form.
+**Built and tested on a local preview, and published to Slice OS as a preview** at `https://clipboard.sliceos.app` (version 1, December 8, 2026). A preview is seen only by the people who run the app; it is not live for members yet. Everything below works in the local preview and is covered by the checks. Little has been tried on the live site so far: in particular, that a member who follows a form's link on a phone and signs in lands back on that form.
 
 Limits to know about:
 
