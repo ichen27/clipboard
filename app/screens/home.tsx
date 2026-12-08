@@ -127,6 +127,11 @@ export default function Home() {
                     {form.role === "helper" && <span>You help with this form</span>}
                   </p>
                 </div>
+                <div className="cb-list-links">
+                  <Link to={`/answers?f=${encodeURIComponent(form.id)}`}>
+                    Answers<span className="cb-hidden"> to {form.title}</span>
+                  </Link>
+                </div>
               </li>
             ))}
           </ul>

@@ -153,3 +153,6 @@
   max-width: 720px;
   margin: 0 auto;
 }
+.kit-page .kit-section > p.cb-fine:last-child {
+  margin-bottom: 0;
+}

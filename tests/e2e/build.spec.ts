@@ -128,7 +128,7 @@ test("leaving with changes that are not saved asks first", async ({ page }) => {
   await page.getByRole("link", { name: "Your forms" }).click();
   await dialog.getByRole("button", { name: "Save and leave" }).click();
   await expect(page.getByRole("heading", { name: "Forms", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Half done" }).click();
+  await page.getByRole("link", { name: "Half done", exact: true }).click();
   await expect(wordings(page)).toHaveText(["Your name"]);
 });
 
@@ -150,7 +150,7 @@ test("deleting a form says what goes with it, and the form is gone", async ({ pa
   await expect(dialog.getByText("This form has no answers. Deleting it cannot be undone.")).toBeVisible();
   await dialog.getByRole("button", { name: "Delete the form" }).click();
   await expect(page.getByRole("heading", { name: "Forms", level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Made by mistake" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Made by mistake", exact: true })).toHaveCount(0);
 });
 
 test("a form for anyone asks what happens to the answers before it opens", async ({ page }) => {

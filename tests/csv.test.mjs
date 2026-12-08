@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { csvName, toCsv } from "../app/parts/csv.js";
+import { answerText, csvName, localTime, plainName, toCsv } from "../app/parts/csv.js";
 
 /** Reads a CSV file back the way a spreadsheet does (RFC 4180): rows of cells. */
 function readCsv(text) {
@@ -147,4 +147,22 @@ test("the file is named after the form and the day", () => {
   assert.equal(csvName("!!!", "2026-12-07"), "form-answers-2026-12-07.csv");
   assert.equal(csvName("../../etc/passwd", "2026-12-07"), "etc-passwd-answers-2026-12-07.csv");
   assert.equal(csvName("x".repeat(200), "2026-12-07"), `${"x".repeat(60)}-answers-2026-12-07.csv`);
+});
+
+test("an answer in words, as the table shows it, has no guard on it", () => {
+  const day = q("one001", "one", "Which day?", { choices: [choice("c1aaaaa", "-1 or less"), choice("c2aaaaa", "More")] });
+  assert.equal(answerText(day, "c1aaaaa"), "-1 or less");
+  assert.equal(answerText(day, "cgoneaa"), "");
+  assert.equal(answerText(q("any001", "any", "Which?", { choices: [choice("c1aaaaa", "A"), choice("c2aaaaa", "B")] }), ["c2aaaaa", "c1aaaaa"]), "A; B");
+  assert.equal(answerText(q("come01", "yesno", "Coming?"), false), "No");
+  assert.equal(answerText(q("number", "number", "Seats"), -5), "-5");
+  assert.equal(answerText(q("short1", "short", "Anything"), "=1+1"), "=1+1");
+  assert.equal(answerText(q("short1", "short", "Anything"), undefined), "");
+});
+
+test("a file's name from a title, and a time in local words", () => {
+  assert.equal(plainName("Fall info night!"), "fall-info-night");
+  assert.equal(plainName("!!!"), "form");
+  assert.match(localTime("2026-12-07T19:03:11.000Z"), /^2026-12-0[78] \d\d:\d\d$/);
+  assert.equal(localTime("not a time"), "");
 });
