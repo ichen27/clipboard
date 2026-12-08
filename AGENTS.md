@@ -18,6 +18,8 @@ Repository: <https://github.com/ichen27/clipboard> (public, MIT). A member app f
 - `app/`: the app's source, exactly as it is sent to Slice OS. `server.ts` holds every table and route; `screens/` the member screens; `open/` the screen for people outside Slice and the pieces it shares with the member screens; `parts/` plain modules with tests of their own.
 - `scripts/slice-os.mjs`: fetches Slice OS's code at a pinned commit into `.slice-os/`. `scripts/build.mjs` builds the app with it. The check, the bundle, the tests and the local preview all go through `build.mjs`.
 - `tests/helpers/app.mjs`: runs the built server module on a local D1 database, as a made-up member, one of the people who run the app, or someone outside Slice.
+- `scripts/dev-server.mjs`: the local preview (`npm run dev`, port 4176). It plays Slice OS's door with made-up members, using Slice OS's own code for the headers it sets and for which addresses are open. `tests/e2e/` are browser tests against it (Playwright with axe); they start their own preview on port 4177 with its own empty database.
+- `docs/images/` are pictures the browser tests take; `docs/sample/` is written by `scripts/sample.mjs` and checked by `tests/sample.test.mjs`.
 - `scripts/slice.mjs`: publishes as the owner, through Slice OS's own tools.
 
 ## Setup and checks
@@ -28,10 +30,14 @@ Node 22 or newer, and git.
 npm ci
 npm run slice-os   # once: Slice OS's code, from its public repository
 npm test           # the server and the plain modules
+npm run test:e2e   # every screen in a real browser (needs: npx playwright install chromium)
+npm run dev        # the local preview, at http://127.0.0.1:4176/
 bash ci/run.sh     # everything CI runs
 ```
 
-Write the test first and watch it fail, for every route, every check of who is asking, and everything in `app/parts/`. Check screen changes in a browser at desktop and phone widths, and say what you checked.
+Write the test first and watch it fail, for every route, every check of who is asking, and everything in `app/parts/`. A screen change gets a browser test that checks it for accessibility (`accessible`) and sideways scrolling (`noSidewaysScroll`) at desktop and phone widths. The browser tests share one database, so give each test's forms titles of their own.
+
+A form's own styles are in `app/open/app.css`, which the open page loads alone and `app/app.css` loads with `@import`, so a form looks the same on both. Put a style there only if the open page needs it.
 
 ## Changes and publishing
 
@@ -50,3 +56,7 @@ Recorded December 7, 2026, by the owner:
 - **Name:** a brand name, Clipboard. App ID `clipboard`, repository `clipboard`.
 - **Announcement:** none.
 - **Scope:** forms, their answers and the CSV. The styled QR codes stay in the QR Code Generator, which is its own app; a viewer for any CSV file would be its own app too.
+
+## Where it stands
+
+December 7, 2026: built and tested on the local preview; merged to `main`. Not created or published at Slice OS. Nothing has been checked on the live site.

@@ -33,9 +33,12 @@ export const PHONE = { width: 390, height: 844 };
 /** A desktop window. */
 export const DESK = { width: 1280, height: 800 };
 
-/** Keeps a picture of the screen as it stands, under .preview/screens/, for the repository's docs. */
+/**
+ * Keeps a picture of the screen as it stands, under .preview/screens/, for the repository's
+ * docs: the screen itself, without the app's bar, or the whole open page with its foot line.
+ */
 export async function picture(page: Page, name: string): Promise<void> {
-  await page.screenshot({ path: `.preview/screens/${name}.png`, fullPage: true });
+  await page.locator(".slice-open, main").first().screenshot({ path: `.preview/screens/${name}.png` });
 }
 
 /** Makes a form from the list of forms and lands in its builder. Answers the form's ID. */

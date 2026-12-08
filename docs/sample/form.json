@@ -1,0 +1,133 @@
+{
+  "id": "3f0c9d2e-7b1a-4c55-9e0d-2a6f1b8c4d10",
+  "title": "Fall retreat survey",
+  "audience": "members",
+  "named": true,
+  "state": "open",
+  "body": {
+    "description": "Two minutes, so we can book the cabin and the cars.",
+    "purpose": "",
+    "thanks": "Thanks. See you there.",
+    "questions": [
+      {
+        "id": "name0001",
+        "kind": "short",
+        "label": "What should we call you?",
+        "help": "",
+        "required": true,
+        "removed": false
+      },
+      {
+        "id": "day00001",
+        "kind": "one",
+        "label": "Which day suits you?",
+        "help": "",
+        "required": false,
+        "removed": false,
+        "choices": [
+          {
+            "id": "dayfri01",
+            "label": "Friday",
+            "removed": false
+          },
+          {
+            "id": "daysat01",
+            "label": "Saturday",
+            "removed": false
+          },
+          {
+            "id": "daysun01",
+            "label": "Sunday",
+            "removed": true
+          }
+        ]
+      },
+      {
+        "id": "acts0001",
+        "kind": "any",
+        "label": "Which activities?",
+        "help": "",
+        "required": false,
+        "removed": false,
+        "choices": [
+          {
+            "id": "acthike1",
+            "label": "Hiking",
+            "removed": false
+          },
+          {
+            "id": "actcook1",
+            "label": "Cooking, together",
+            "removed": false
+          },
+          {
+            "id": "actgame1",
+            "label": "Board games",
+            "removed": false
+          }
+        ]
+      },
+      {
+        "id": "come0001",
+        "kind": "yesno",
+        "label": "Are you coming?",
+        "help": "",
+        "required": false,
+        "removed": false
+      },
+      {
+        "id": "seats001",
+        "kind": "number",
+        "label": "Seats in your car",
+        "help": "",
+        "required": false,
+        "removed": false,
+        "min": 0,
+        "max": 8
+      },
+      {
+        "id": "rate0001",
+        "kind": "scale",
+        "label": "How was last year?",
+        "help": "",
+        "required": false,
+        "removed": false,
+        "top": 5,
+        "low": "Poor",
+        "high": "Great"
+      },
+      {
+        "id": "leave001",
+        "kind": "date",
+        "label": "When can you leave?",
+        "help": "",
+        "required": false,
+        "removed": false
+      },
+      {
+        "id": "mail0001",
+        "kind": "email",
+        "label": "Where do we write to you?",
+        "help": "",
+        "required": false,
+        "removed": false
+      },
+      {
+        "id": "else0001",
+        "kind": "long",
+        "label": "Anything else?",
+        "help": "Allergies, rides, ideas.",
+        "required": false,
+        "removed": false
+      },
+      {
+        "id": "shirt001",
+        "kind": "short",
+        "label": "T-shirt size",
+        "help": "",
+        "required": false,
+        "removed": true
+      }
+    ]
+  }
+}

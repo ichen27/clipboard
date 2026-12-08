@@ -1,0 +1,100 @@
+[
+  {
+    "id": "a0000001",
+    "at": "2026-12-07T19:03:00.000Z",
+    "changed": null,
+    "by": {
+      "id": "member-riley",
+      "name": "Riley Reyes"
+    },
+    "answers": {
+      "name0001": "Riley",
+      "day00001": "daysat01",
+      "acts0001": [
+        "acthike1",
+        "actgame1"
+      ],
+      "come0001": true,
+      "seats001": 3,
+      "rate0001": 4,
+      "leave001": "2026-12-18",
+      "mail0001": "riley@example.test",
+      "else0001": "No nuts, please.\nI can drive.",
+      "shirt001": "M"
+    }
+  },
+  {
+    "id": "a0000002",
+    "at": "2026-12-07T19:09:00.000Z",
+    "changed": null,
+    "by": {
+      "id": "member-sam",
+      "name": "Sam Okafor"
+    },
+    "answers": {
+      "name0001": "Sam",
+      "day00001": "dayfri01",
+      "acts0001": [
+        "actcook1"
+      ],
+      "come0001": true,
+      "seats001": 0,
+      "rate0001": 5,
+      "else0001": "Call it \"the cabin weekend\", not a retreat."
+    }
+  },
+  {
+    "id": "a0000003",
+    "at": "2026-12-07T19:14:00.000Z",
+    "changed": null,
+    "by": {
+      "id": "member-émilie",
+      "name": "Émilie Ångström"
+    },
+    "answers": {
+      "name0001": "Émilie",
+      "day00001": "daysun01",
+      "come0001": false,
+      "rate0001": 2,
+      "else0001": "=1+1"
+    }
+  },
+  {
+    "id": "a0000004",
+    "at": "2026-12-07T19:21:00.000Z",
+    "changed": null,
+    "by": {
+      "id": "member-jordan",
+      "name": "Jordan Kim"
+    },
+    "answers": {
+      "name0001": "Jordan",
+      "day00001": "daysat01",
+      "acts0001": [
+        "acthike1",
+        "actcook1",
+        "actgame1"
+      ],
+      "come0001": true,
+      "seats001": 2,
+      "rate0001": 3,
+      "mail0001": "jordan@example.test",
+      "else0001": "+1 315 555 0100 is my number, if plans change"
+    }
+  },
+  {
+    "id": "a0000005",
+    "at": "2026-12-07T19:30:00.000Z",
+    "changed": null,
+    "by": {
+      "id": "member-priya",
+      "name": "Priya Nair"
+    },
+    "answers": {
+      "name0001": "Priya 🎉",
+      "come0001": true,
+      "seats001": 4.5,
+      "leave001": "2026-12-19"
+    }
+  }
+]
