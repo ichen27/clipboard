@@ -32,7 +32,8 @@ const PEOPLE = {
   avery: { id: "member-avery", name: "Avery Alder", manager: true, position: "board", office: "President" },
   riley: { id: "member-riley", name: "Riley Reyes", manager: false, position: "pm", office: null },
   sam: { id: "member-sam", name: "Sam Okafor", manager: false, position: "consultant", office: null },
-  jordan: { id: "member-jordan", name: "Jordan Kim", manager: false, position: "consultant", office: null },
+  // Jordan is one of the few members Slice OS shows nobody else: the organization is only them.
+  jordan: { id: "member-jordan", name: "Jordan Kim", manager: false, position: "consultant", office: null, alone: true },
 };
 /** More of the firm, so there is someone to pick who never opens the app. */
 const OTHERS = [
@@ -74,9 +75,10 @@ async function app() {
   return kept;
 }
 
-function organization() {
+function organization(member) {
   const semester = semesterOf(new Date());
-  const everyone = [...Object.values(PEOPLE), ...OTHERS];
+  const everyone = member.alone ? [member] : [...Object.values(PEOPLE), ...OTHERS];
+  const seen = (id) => everyone.some((one) => one.id === id);
   return {
     semester,
     positionNames: {
@@ -97,7 +99,7 @@ function organization() {
           { memberId: "member-riley", name: "Riley Reyes", role: "pm" },
           { memberId: "member-sam", name: "Sam Okafor", role: "consultant" },
           { memberId: "member-jordan", name: "Jordan Kim", role: "consultant" },
-        ],
+        ].filter((one) => seen(one.memberId)),
       },
     ],
   };
@@ -195,7 +197,7 @@ const server = createServer(async (request, response) => {
     if (!member) return text(401, "This address is for members of Slice. In the preview, open /__as/avery to be one.");
     if (path === "/__slice/me")
       return json(200, { id: member.id, name: member.name, manager: member.manager, preview: false, app: { id: APP_ID, name: built.name }, slice: "https://sliceos.app", powers: [] });
-    if (path === "/__slice/organization") return json(200, organization());
+    if (path === "/__slice/organization") return json(200, organization(member));
     if (path.startsWith("/__slice/people/")) {
       const one = [...Object.values(PEOPLE), ...OTHERS].find((person) => person.id === path.slice("/__slice/people/".length));
       return one ? json(200, { id: one.id, name: one.name, role: one.office ?? "", picture: null, details: null }) : json(404, { error: "This profile is not available." });

@@ -12,7 +12,6 @@ import {
   Page,
   Row,
   Rows,
-  Section,
   Select,
   TextArea,
   go,
@@ -22,7 +21,10 @@ import { Questions, type Question, type Typed } from "../open/parts/questions.ts
 import { useFormId } from "../parts/address.js";
 import { downloadCsv } from "../parts/answers.js";
 import { deleteForm, readForm, saveForm, setState } from "../parts/api.js";
+import { Card } from "../parts/card.tsx";
 import { KINDS, audienceWords, countWords, newChoice, newQuestion, stateBadge, stateWord } from "../parts/form.js";
+import { Helpers } from "../parts/helpers.tsx";
+import { Share } from "../parts/share.tsx";
 
 type Form = {
   id: string;
@@ -464,11 +466,12 @@ export default function Edit() {
       <p className="cb-back">
         <Link to="/">Your forms</Link>
       </p>
+      {form.role === "helper" && <p className="cb-fine">This form is {form.owner.name}'s. You help with it.</p>}
       {error && <Notice kind="error">{error}</Notice>}
       {said && <Notice>{said}</Notice>}
       <div className="cb-build">
         <div>
-          <Section title="Questions">
+          <Card title="Questions">
             {questions.length === 0 ? (
               <Empty title="No questions yet">
                 <p>Add the first question. A form can have up to 50.</p>
@@ -506,11 +509,11 @@ export default function Edit() {
                 Add a question
               </Button>
             </div>
-          </Section>
+          </Card>
         </div>
 
         <div>
-          <Section title="Status">
+          <Card title="Status">
             <p className="cb-status">
               <Badge kind={stateBadge(form.state)}>{stateWord(form.state)}</Badge>
               <span>{countWords(form.answers, "answer")}</span>
@@ -528,9 +531,14 @@ export default function Edit() {
               )}
             </div>
             {dirty && form.state !== "open" && <p className="cb-fine cb-after">Save your changes before opening the form.</p>}
-          </Section>
+            <p className="cb-after">
+              <Link to={`/answers?f=${encodeURIComponent(form.id)}`}>Read the answers</Link>
+            </p>
+          </Card>
 
-          <Section title="Settings">
+          <Share form={form} />
+
+          <Card title="Settings">
             <Field label="Title" value={draft.title} onChange={(title) => change({ title })} maxLength={200} />
             <TextArea
               label="Description"
@@ -591,17 +599,19 @@ export default function Edit() {
                 <p className="cb-fine">Both are fixed once the form has its first answer.</p>
               </>
             )}
-          </Section>
+          </Card>
+
+          {form.role === "owner" && <Helpers form={form} onChanged={(helpers) => setForm({ ...form, helpers })} />}
 
           {form.role === "owner" && (
-            <Section title="Delete">
+            <Card title="Delete">
               <p>Deleting a form deletes its answers with it.</p>
               <div className="cb-actions">
                 <Button kind="secondary" onClick={() => setDeleting(true)}>
                   Delete this form
                 </Button>
               </div>
-            </Section>
+            </Card>
           )}
         </div>
       </div>

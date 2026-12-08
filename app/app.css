@@ -160,3 +160,177 @@
 .kit-page p.cb-after {
   margin: 12px 0 0;
 }
+
+/* The share card. */
+.cb-qr {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* The summary: a card for each question, side by side where there is room. */
+.cb-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 20px;
+}
+.cb-summary .kit-section {
+  margin: 0;
+}
+.cb-summary .kit-section h2 {
+  overflow-wrap: anywhere;
+}
+.cb-bars,
+.cb-facts,
+.cb-latest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cb-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.cb-bar-label {
+  overflow-wrap: anywhere;
+}
+.cb-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.cb-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink);
+}
+.cb-bar-count {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+.cb-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+.cb-latest li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cb-latest li:last-child {
+  border-bottom: 0;
+}
+
+/* The table of answers scrolls inside itself, so the page never scrolls sideways. */
+.cb-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.cb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.cb-table th,
+.cb-table td {
+  max-width: 280px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.cb-table th {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.cb-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.cb-table .kit-button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+@media (pointer: coarse) {
+  .cb-table .kit-button {
+    min-height: 44px;
+  }
+}
+
+/* One answer, whole. */
+.cb-answer {
+  margin: 0 0 8px;
+}
+.cb-answer > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cb-answer dt {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.cb-answer dd {
+  margin: 2px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cb-none {
+  color: var(--muted);
+}
+
+/* People: a form's helpers, and the list they are chosen from. */
+.cb-helpers {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.cb-helpers li,
+.cb-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cb-people {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px;
+}
+.cb-people .cb-check {
+  margin: 0;
+  padding: 4px 0;
+}
+.cb-people .cb-check small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.kit-page p.cb-list-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

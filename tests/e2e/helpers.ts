@@ -33,9 +33,12 @@ export const PHONE = { width: 390, height: 844 };
 /** A desktop window. */
 export const DESK = { width: 1280, height: 800 };
 
-/** Keeps a picture of the screen as it stands, under .preview/screens/, for the repository's docs. */
+/**
+ * Keeps a picture of the screen as it stands, under .preview/screens/, for the repository's
+ * docs: the screen itself, without the app's bar, or the whole open page with its foot line.
+ */
 export async function picture(page: Page, name: string): Promise<void> {
-  await page.screenshot({ path: `.preview/screens/${name}.png`, fullPage: true });
+  await page.locator(".slice-open, main").first().screenshot({ path: `.preview/screens/${name}.png` });
 }
 
 /** Makes a form from the list of forms and lands in its builder. Answers the form's ID. */
@@ -77,3 +80,47 @@ export async function addQuestion(
 
 /** The questions' wordings, in the order the screen shows them: await expect(wordings(page)).toHaveText([...]). */
 export const wordings = (page: Page) => page.locator(".cb-q-label");
+
+/** A question as the server keeps one, with an ID made from its place. */
+export function q(at: number, kind: string, label: string, more: Record<string, unknown> = {}) {
+  return { id: `q${at}aaaaaa`, kind, label, help: "", required: false, removed: false, ...more };
+}
+/** Choices with IDs made from their place: c1aaaaaa, c2aaaaaa. */
+export const choices = (...labels: string[]) => labels.map((label, at) => ({ id: `c${at + 1}aaaaaa`, label, removed: false }));
+
+/**
+ * Makes a form straight through the app's routes, as whoever the browser is now, and opens it
+ * unless told otherwise. For tests that are about what happens after a form is built.
+ */
+export async function seedForm(
+  page: Page,
+  form: {
+    title: string;
+    audience?: "members" | "anyone";
+    named?: boolean;
+    questions: ReturnType<typeof q>[];
+    purpose?: string;
+    thanks?: string;
+    description?: string;
+    state?: "draft" | "open" | "closed";
+  },
+): Promise<string> {
+  const audience = form.audience ?? "members";
+  const named = audience === "members" && (form.named ?? true);
+  const made = await page.request.post("/api/forms", { data: { title: form.title, audience, named } });
+  expect(made.status()).toBe(200);
+  const id = (await made.json()).form.id as string;
+  const saved = await page.request.put(`/api/forms/${id}`, {
+    data: {
+      title: form.title,
+      audience,
+      named,
+      body: { description: form.description ?? "", purpose: form.purpose ?? "", thanks: form.thanks ?? "", questions: form.questions },
+    },
+  });
+  expect(saved.status()).toBe(200);
+  const state = form.state ?? "open";
+  if (state !== "draft") expect((await page.request.post(`/api/forms/${id}/state`, { data: { state: "open" } })).status()).toBe(200);
+  if (state === "closed") expect((await page.request.post(`/api/forms/${id}/state`, { data: { state: "closed" } })).status()).toBe(200);
+  return id;
+}
