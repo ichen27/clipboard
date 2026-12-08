@@ -59,6 +59,12 @@ type FormRow = {
 };
 
 const MOST = {
+  /** One answer, as the JSON it is kept as. Slice OS takes at most 64 KB from an outsider. */
+  answerBytes: 32 * 1024,
+  /** Answers one form takes. */
+  answers: 5000,
+  short: 500,
+  long: 5000,
   title: 200,
   forms: 50,
   /** Questions on a form, and questions kept in all, the removed ones included. */
@@ -78,6 +84,11 @@ const KINDS: readonly Kind[] = ["short", "long", "one", "any", "yesno", "number"
 /** An ID a question or a choice is kept by. It is a key in every answer, so it is kept plain. */
 const ID = /^[a-z0-9]{6,12}$/;
 const NONE = "There is no form here.";
+const NOT_OPEN = "This form is not open yet.";
+const CLOSED = "This form is closed.";
+const ALREADY = "You have already answered this form.";
+const FULL = "This form has all the answers it can take.";
+const CHANGED = "This form has changed. Load the page again.";
 const THANKS = "Thank you. Your answer was sent.";
 
 // No table has a row ID, so none keeps the order its rows arrived in. On an anonymous form that
@@ -253,6 +264,154 @@ function cannotOpen(audience: FormRow["audience"], body: Body): string | null {
   return at < 0 ? null : `A form for anyone cannot ask for a password. Change question ${at + 1}.`;
 }
 
+// ---- An answer ------------------------------------------------------------------------------
+
+type Answers = Record<string, string | number | boolean | string[]>;
+type Problem = { question: string; message: string };
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** Whether text is a day that exists, written as 2026-12-31. */
+function isDay(text: string): boolean {
+  const parts = DAY.exec(text);
+  if (!parts) return false;
+  const [year, month, day] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** What is wrong with one answer, or the answer as it is kept. `undefined` is no answer. */
+function checkAnswer(question: Question, value: unknown): { keep?: Answers[string]; problem?: string } {
+  const wrong = { problem: "That is not an answer to this question." };
+  const offered = (id: unknown): boolean | "removed" => {
+    const choice = question.choices?.find((one) => one.id === id);
+    return choice ? (choice.removed ? "removed" : true) : false;
+  };
+  switch (question.kind) {
+    case "short":
+    case "long": {
+      if (typeof value !== "string") return wrong;
+      const most = question.kind === "short" ? MOST.short : MOST.long;
+      const text = value.trim();
+      return text.length > most ? { problem: `Keep this to ${most.toLocaleString("en-US")} characters.` } : { keep: text };
+    }
+    case "email": {
+      if (typeof value !== "string") return wrong;
+      const text = value.trim();
+      return text.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
+        ? { keep: text }
+        : { problem: "Write an email address." };
+    }
+    case "date":
+      return typeof value === "string" && isDay(value) ? { keep: value } : { problem: "Write a date." };
+    case "yesno":
+      return typeof value === "boolean" ? { keep: value } : { problem: "Choose yes or no." };
+    case "one": {
+      const is = offered(value);
+      if (is === "removed") throw refuse(409, CHANGED);
+      return is ? { keep: value as string } : { problem: "Choose one of the choices." };
+    }
+    case "any": {
+      if (!Array.isArray(value)) return { problem: "Choose one of the choices." };
+      const chosen = [...new Set(value)];
+      for (const id of chosen) {
+        const is = offered(id);
+        if (is === "removed") throw refuse(409, CHANGED);
+        if (!is) return { problem: "Choose one of the choices." };
+      }
+      return { keep: chosen as string[] };
+    }
+    case "number": {
+      if (typeof value !== "number" || !Number.isFinite(value)) return { problem: "Write a number." };
+      const { min = null, max = null } = question;
+      if ((min !== null && value < min) || (max !== null && value > max))
+        return {
+          problem:
+            min !== null && max !== null
+              ? `Write a number from ${min} to ${max}.`
+              : min !== null
+                ? `Write a number of ${min} or more.`
+                : `Write a number of ${max} or less.`,
+        };
+      return { keep: value };
+    }
+    case "scale": {
+      const top = question.top ?? 5;
+      return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= top
+        ? { keep: value }
+        : { problem: `Choose a number from 1 to ${top}.` };
+    }
+  }
+}
+
+const isEmpty = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  (typeof value === "string" && value.trim() === "") ||
+  (Array.isArray(value) && value.length === 0);
+
+/**
+ * The answers as they will be kept, or every problem with them at once. This is the one place
+ * an answer is checked: a page shows what this says and decides nothing itself.
+ *
+ * An answer that names a question or a choice the form no longer has is refused outright: the
+ * person is looking at a form that changed while they had it open.
+ */
+function checkAnswers(body: Body, sent: unknown): { answers: Answers } | { problems: Problem[] } {
+  if (!isObject(sent)) throw refuse(400, "Send your answers as JSON.");
+  if (new TextEncoder().encode(JSON.stringify(sent)).length > MOST.answerBytes)
+    throw refuse(413, "That answer is too long to keep.");
+  const asked = body.questions.filter((question) => !question.removed);
+  for (const id of Object.keys(sent))
+    if (!asked.some((question) => question.id === id)) throw refuse(409, CHANGED);
+  const answers: Answers = {};
+  const problems: Problem[] = [];
+  for (const question of asked) {
+    const value = sent[question.id];
+    if (isEmpty(value)) {
+      if (question.required) problems.push({ question: question.id, message: "Answer this question." });
+      continue;
+    }
+    const { keep, problem } = checkAnswer(question, value);
+    if (problem) problems.push({ question: question.id, message: problem });
+    else if (keep !== undefined && !isEmpty(keep)) answers[question.id] = keep;
+    else if (question.required) problems.push({ question: question.id, message: "Answer this question." });
+  }
+  return problems.length > 0 ? { problems } : { answers };
+}
+
+/** A form as the person filling it in is shown it: only what is on it now. */
+function toFill(form: FormRow) {
+  const body = JSON.parse(form.body) as Body;
+  return {
+    body,
+    shown: {
+      id: form.id,
+      title: form.title,
+      description: body.description,
+      thanks: body.thanks,
+      owner: { name: form.owner_name },
+      questions: body.questions
+        .filter((question) => !question.removed)
+        .map((question) =>
+          question.choices ? { ...question, choices: question.choices.filter((choice) => !choice.removed) } : question,
+        ),
+    },
+  };
+}
+
+/** The form to fill in, when it is one for `audience` and open. Otherwise the refusal that says why. */
+async function needOpen(db: Database, id: string, audience: FormRow["audience"]): Promise<FormRow> {
+  const form = await formRow(db, id);
+  // A form for the other audience is, to this person, no form: its address does not say more.
+  if (!form || form.audience !== audience) throw refuse(404, NONE);
+  if (form.state === "draft") throw audience === "members" ? refuse(409, NOT_OPEN) : refuse(404, NONE);
+  if (form.state === "closed") throw refuse(410, CLOSED);
+  return form;
+}
+
+const answerCount = async (db: Database, id: string) =>
+  (await db.prepare("SELECT COUNT(*) AS n FROM answers WHERE form_id = ?").bind(id).first<{ n: number }>())?.n ?? 0;
+
 // ---- Who may do what to a form --------------------------------------------------------------
 
 type Role = "owner" | "helper";
@@ -409,6 +568,18 @@ export default serve({
       const has = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? LIMIT 1").bind(form.id).first();
       const kept = JSON.parse(form.body) as Body;
       const next = checkBody(sent.body, kept, has !== null);
+      if (has) {
+        // An answer is read by its question's kind, so a kind is fixed once an answer holds it.
+        for (const [at, question] of next.questions.entries()) {
+          const was = kept.questions.find((one) => one.id === question.id);
+          if (!was || was.kind === question.kind) continue;
+          const held = await db
+            .prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND json_extract(body, ?) IS NOT NULL LIMIT 1")
+            .bind(form.id, `$."${question.id}"`)
+            .first();
+          if (held) throw refuse(409, `Question ${at + 1} already has answers, so its kind cannot change.`);
+        }
+      }
 
       let { audience, named } = form;
       if (sent.audience !== undefined) {
@@ -418,6 +589,10 @@ export default serve({
       }
       if (sent.named !== undefined) named = sent.named === true ? 1 : 0;
       if (audience === "anyone") named = 0;
+      if (has && audience !== form.audience)
+        throw refuse(409, "This form has answers, so who fills it in cannot change.");
+      if (has && named !== form.named)
+        throw refuse(409, "This form has answers, so whether names are kept cannot change.");
       if (form.state === "open") {
         const why = cannotOpen(audience, next);
         if (why) throw refuse(409, `${why} The form is open, so close it first or keep it as it was.`);
@@ -477,6 +652,70 @@ export default serve({
       const form = await needOwner(db, me, params.id);
       await deleteForm(db, form.id);
       return { deleted: true };
+    },
+
+    // ---- A member fills in a members' form ----
+
+    /** The form as the member will fill it in, and whether they have answered. */
+    "GET /api/fill/:id": async ({ me, db, params }: Asked) => {
+      await ready(db);
+      const form = await needOpen(db, params.id, "members");
+      const { shown } = toFill(form);
+      let answered = false;
+      let mine: Answers | null = null;
+      if (form.named === 1) {
+        const kept = await db
+          .prepare("SELECT body FROM answers WHERE form_id = ? AND member_id = ?")
+          .bind(form.id, me.id)
+          .first<{ body: string }>();
+        answered = kept !== null;
+        mine = kept ? (JSON.parse(kept.body) as Answers) : null;
+      } else {
+        // On an anonymous form the app knows that this member answered, and not which answer.
+        answered =
+          (await db.prepare("SELECT 1 AS yes FROM answered WHERE form_id = ? AND member_id = ?").bind(form.id, me.id).first()) !==
+          null;
+      }
+      return { form: { ...shown, named: form.named === 1 }, answered, mine };
+    },
+
+    /** One member's answer. Each member answers a form once. */
+    "POST /api/fill/:id": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const form = await needOpen(db, params.id, "members");
+      const checked = checkAnswers(toFill(form).body, sentObject(body).answers);
+      if ("problems" in checked) return { sent: false, problems: checked.problems };
+      const kept = JSON.stringify(checked.answers);
+
+      if (form.named === 1) {
+        const mine = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND member_id = ?").bind(form.id, me.id).first();
+        if (!mine && (await answerCount(db, form.id)) >= MOST.answers) throw refuse(409, FULL);
+        // One statement, so two sends that arrive together leave one answer: the database's own
+        // rule that a member has one answer a form decides it, not a read followed by a write.
+        await db
+          .prepare(
+            `INSERT INTO answers (id, form_id, member_id, member_name, at, changed, body) VALUES (?, ?, ?, ?, ?, NULL, ?)
+             ON CONFLICT (form_id, member_id) WHERE member_id IS NOT NULL
+             DO UPDATE SET body = excluded.body, member_name = excluded.member_name, changed = excluded.at`,
+          )
+          .bind(crypto.randomUUID(), form.id, me.id, me.name, now(), kept)
+          .run();
+        return { sent: true };
+      }
+
+      if ((await answerCount(db, form.id)) >= MOST.answers) throw refuse(409, FULL);
+      try {
+        // Both rows or neither. The note that this member answered has no time and no link to
+        // the answer, and the answer has no member and no time.
+        await db.batch([
+          db.prepare("INSERT INTO answered (form_id, member_id) VALUES (?, ?)").bind(form.id, me.id),
+          db.prepare("INSERT INTO answers (id, form_id, body) VALUES (?, ?, ?)").bind(crypto.randomUUID(), form.id, kept),
+        ]);
+      } catch (error) {
+        if (error instanceof Error && /UNIQUE|constraint/i.test(error.message)) throw refuse(409, ALREADY);
+        throw error;
+      }
+      return { sent: true };
     },
 
     // ---- For the people who run the app: every form, and no answers ----
