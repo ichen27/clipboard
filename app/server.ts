@@ -774,6 +774,38 @@ export default serve({
       return { sent: true };
     },
 
+    // ---- People outside Slice fill in a form for anyone ----
+    //
+    // Slice OS answers these two addresses, and no others, for someone who is not signed in,
+    // and only once a Slice admin has opened this app. Nobody is identified here, a member
+    // included, so nothing is returned but the form's own questions, and an answer is never
+    // read back.
+
+    "GET /api/open/forms/:id": async ({ outside, db, params }: Asked) => {
+      if (!outside) throw refuse(403, "This address is for people outside Slice.");
+      await ready(db);
+      const form = await needOpen(db, params.id, "anyone");
+      const { shown, body } = toFill(form);
+      return { form: { ...shown, purpose: body.purpose } };
+    },
+
+    "POST /api/open/forms/:id/answers": async ({ outside, db, params, body }: Asked) => {
+      if (!outside) throw refuse(403, "This address is for people outside Slice.");
+      await ready(db);
+      const form = await needOpen(db, params.id, "anyone");
+      const sent = sentObject(body);
+      const checked = checkAnswers(toFill(form).body, sent.answers);
+      // A field no person is shown. What fills it in is a robot, which is told all went well.
+      if (typeof sent.website === "string" && sent.website !== "") return { sent: true };
+      if ("problems" in checked) return { sent: false, problems: checked.problems };
+      if ((await answerCount(db, form.id)) >= MOST.answers) throw refuse(409, FULL);
+      await db
+        .prepare("INSERT INTO answers (id, form_id, at, body) VALUES (?, ?, ?, ?)")
+        .bind(crypto.randomUUID(), form.id, now(), JSON.stringify(checked.answers))
+        .run();
+      return { sent: true };
+    },
+
     // ---- For the people who run the app: every form, and no answers ----
 
     "GET /api/all": async ({ me, db }: Asked) => {
