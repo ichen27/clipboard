@@ -230,7 +230,7 @@ test("the list of forms and the builder lead to the answers", async ({ page }) =
 test("the share panel gives the link, and a QR code that reads back as it", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await actAs(page, "avery");
-  const members = await seedForm(page, { title: "Fall retreat survey", questions: [q(1, "short", "Your name")] });
+  const members = await seedForm(page, { title: "Spring retreat survey", questions: [q(1, "short", "Your name")] });
   await page.setViewportSize(DESK);
   await page.goto(`/edit?f=${members}`);
   const origin = new URL(page.url()).origin;
@@ -245,13 +245,13 @@ test("the share panel gives the link, and a QR code that reads back as it", asyn
   await expect(share.getByText(/Open pages/)).toHaveCount(0);
 
   const [png] = await Promise.all([page.waitForEvent("download"), share.getByRole("button", { name: "Download PNG" }).click()]);
-  expect(png.suggestedFilename()).toBe("fall-retreat-survey-qr.png");
+  expect(png.suggestedFilename()).toBe("spring-retreat-survey-qr.png");
   const picture1024 = PNG.sync.read(await readFile(await png.path()));
   expect([picture1024.width, picture1024.height]).toEqual([1024, 1024]);
   expect(jsQR(new Uint8ClampedArray(picture1024.data), 1024, 1024)?.data).toBe(link);
 
   const [svg] = await Promise.all([page.waitForEvent("download"), share.getByRole("button", { name: "Download SVG" }).click()]);
-  expect(svg.suggestedFilename()).toBe("fall-retreat-survey-qr.svg");
+  expect(svg.suggestedFilename()).toBe("spring-retreat-survey-qr.svg");
   expect((await readFile(await svg.path())).toString("utf8")).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   await accessible(page);
   await noSidewaysScroll(page);
