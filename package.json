@@ -1,0 +1,25 @@
+{
+  "name": "clipboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Make a form, share it by a link or a QR code, read the answers and save them as a CSV file. A member app for Slice OS.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "slice-os": "node scripts/slice-os.mjs",
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check": "node scripts/check-app.mjs",
+    "bundle": "node scripts/bundle.mjs"
+  },
+  "devDependencies": {
+    "acorn": "8.14.1",
+    "miniflare": "5.20261113.0-beta",
+    "sucrase": "3.35.0",
+    "tsx": "4.23.15",
+    "zod": "4.6.7"
+  }
+}

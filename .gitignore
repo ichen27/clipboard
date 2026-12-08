@@ -1,0 +1,16 @@
+# Built for publishing; made again by `npm run bundle`.
+dist/
+node_modules/
+# Slice OS's own code, fetched at a pinned commit by `npm run slice-os`.
+.slice-os/
+# The local preview's database, and the browser tests' output.
+.wrangler/
+.preview/
+test-results/
+playwright-report/
+.DS_Store
+*.log
+# Passes and local settings never belong in the repository.
+.env
+.env.*
+connection*.json
