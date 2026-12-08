@@ -13,6 +13,11 @@
       "label": "All forms",
       "icon": "list",
       "managers": true
+    },
+    {
+      "screen": "demo",
+      "label": "Demo",
+      "icon": "star"
     }
   ],
   "events": [

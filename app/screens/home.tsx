@@ -111,6 +111,9 @@ export default function Home() {
       {forms?.length === 0 && (
         <Empty title="No forms yet">
           <p>Make a form, share its link or its QR code, and read the answers here.</p>
+          <p>
+            To see a form with answers first, open the <Link to="/demo">demo</Link>.
+          </p>
         </Empty>
       )}
       {forms && forms.length > 0 && (
