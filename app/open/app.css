@@ -1,0 +1,135 @@
+/* How a form looks where it is filled in. The open screen loads this file alone; the members'
+   screens load it through app.css, so a form looks the same on both. */
+.cb-form {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.cb-q {
+  min-width: 0;
+}
+.cb-q fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cb-q .cb-q-label {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cb-must {
+  color: var(--muted);
+  font-weight: 400;
+}
+.cb-q p.cb-help {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cb-q input:not([type="radio"], [type="checkbox"]),
+.cb-q textarea {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  min-height: var(--control);
+  padding: 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: white;
+  font-size: 14px;
+}
+.cb-q textarea {
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.cb-q input.cb-narrow {
+  max-width: 220px;
+}
+.cb-q [aria-invalid="true"]:not(fieldset) {
+  border-color: #b3410b;
+}
+.cb-q input:disabled:not([type="radio"], [type="checkbox"]),
+.cb-q textarea:disabled {
+  background: var(--canvas);
+}
+.cb-options {
+  display: grid;
+  gap: 2px;
+}
+.cb-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control);
+  padding: 4px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cb-option input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.cb-scale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+.cb-clear {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cb-q p.cb-problem {
+  margin: 6px 0 0;
+  color: #7a2c06;
+  font-size: 13px;
+  font-weight: 500;
+}
+.cb-words {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 0;
+}
+/* A website field no person sees or reaches. Only a robot fills it in. */
+.cb-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+/* On a phone a field's text is 16px, so the page does not zoom in when it is tapped. */
+@media (pointer: coarse) {
+  .cb-q input:not([type="radio"], [type="checkbox"]),
+  .cb-q textarea {
+    font-size: 16px;
+  }
+}
+/* The open screen is one column, in the middle. */
+.slice-open .kit-page {
+  max-width: 720px;
+  margin: 0 auto;
+}

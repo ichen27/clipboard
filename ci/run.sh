@@ -21,3 +21,8 @@ npm run --silent check
 
 echo "== The publish bundle builds"
 npm run --silent bundle
+
+echo "== The app works in a browser"
+# On a CI machine the browser's system libraries are installed with it.
+if [ -n "${CI:-}" ]; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
+npm run --silent test:e2e

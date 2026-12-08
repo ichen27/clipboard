@@ -37,12 +37,14 @@ export const sent = (files) =>
       : { path: file.path, base64: file.body.toString("base64") },
   );
 
+/** One of Slice OS's own source files. They are TypeScript, so they are read through tsx. */
+const from = (path) => tsImport(join(SLICE_OS, "platform/src", path), import.meta.url);
+
 let sliceCode;
-/** Slice OS's build code, loaded once. It is TypeScript, so it is read through tsx. */
+/** Slice OS's build code, loaded once. */
 function code() {
   sliceCode ??= (async () => {
     await sliceOs();
-    const from = (path) => tsImport(join(SLICE_OS, "platform/src", path), import.meta.url);
     const [{ buildApp }, { limits }, rules, door] = await Promise.all([
       from("app-shape/build.ts"),
       from("member-apps/publish.ts"),
@@ -90,4 +92,23 @@ export async function kitFiles() {
     ...rules.KIT_FILES.map((name) => open(name, "slice-kit/1")),
     ...rules.KIT_FONTS.map((name) => open(name, "fonts/dm-sans")),
   ]);
+}
+
+let doorCode;
+/**
+ * What Slice OS's door does to a request before an app's server code sees it, for the local
+ * preview: the headers it sets for a member and for an outsider, which addresses are open, how
+ * much an outsider may send, and the name of the semester it is now.
+ */
+export function door() {
+  doorCode ??= (async () => {
+    await sliceOs();
+    const [{ setAsking, setOutside }, { OPEN_LIMITS, openKind }, { semesterOf }] = await Promise.all([
+      from("member-apps/asking.ts"),
+      from("member-apps/open.ts"),
+      from("membership/semester.ts"),
+    ]);
+    return { setAsking, setOutside, openKind, openBodyBytes: OPEN_LIMITS.bodyBytes, semesterOf };
+  })();
+  return doorCode;
 }
