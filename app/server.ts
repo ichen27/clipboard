@@ -72,6 +72,7 @@ const MOST = {
   description: 2000,
   line: 300,
   end: 40,
+  helpers: 20,
 };
 const KINDS: readonly Kind[] = ["short", "long", "one", "any", "yesno", "number", "scale", "date", "email"];
 /** An ID a question or a choice is kept by. It is a key in every answer, so it is kept plain. */
@@ -237,6 +238,21 @@ function checkBody(sent: unknown, kept: Body, hasAnswers: boolean): Body {
   };
 }
 
+/**
+ * Why a form cannot be open as it stands, or null when it can. Asked when a form is opened, and
+ * again when an open form is saved, so an open form is never one that could not have opened.
+ */
+function cannotOpen(audience: FormRow["audience"], body: Body): string | null {
+  const asked = body.questions.filter((question) => !question.removed);
+  if (asked.length === 0) return "Add a question before opening this form.";
+  if (audience !== "anyone") return null;
+  if (!body.purpose) return "Write what happens to the answers before opening this form.";
+  // A tripwire against a mistake, not a protection: anyone can open such a page, and it sits
+  // at Slice's address.
+  const at = asked.findIndex((question) => /pass(word|code)/i.test(`${question.label} ${question.help}`));
+  return at < 0 ? null : `A form for anyone cannot ask for a password. Change question ${at + 1}.`;
+}
+
 // ---- Who may do what to a form --------------------------------------------------------------
 
 type Role = "owner" | "helper";
@@ -259,12 +275,32 @@ const formRow = (db: Database, id: string) =>
  * The form and the asker's role on it. A form that does not exist and a form the asker has no
  * part in get the same refusal, so an ID cannot be tested by guessing.
  */
-async function needRole(db: Database, me: Me, id: string, only?: Role) {
+async function needRole(db: Database, me: Me, id: string) {
   const form = await formRow(db, id);
   const role = await roleOn(db, me, form);
-  if (!form || !role || (only && role !== only)) throw refuse(404, NONE);
+  if (!form || !role) throw refuse(404, NONE);
   return { form, role };
 }
+
+/** As `needRole`, for what only the owner may do. A helper knows the form, so is told why not. */
+async function needOwner(db: Database, me: Me, id: string) {
+  const { form, role } = await needRole(db, me, id);
+  if (role !== "owner") throw refuse(403, "Only the form's owner can do that.");
+  return form;
+}
+
+/** Only the people who run the app: its owners and editors on Slice OS. */
+function needManager(me: Me) {
+  if (!me.manager) throw refuse(403, "This is for the people who run the app.");
+}
+
+/** Everything kept for one form, deleted together. */
+const deleteForm = (db: Database, id: string) =>
+  db.batch(
+    ["answers", "answered", "helpers"]
+      .map((table) => db.prepare(`DELETE FROM ${table} WHERE form_id = ?`).bind(id))
+      .concat(db.prepare("DELETE FROM forms WHERE id = ?").bind(id)),
+  );
 
 /** A form as its owner and helpers are shown it. */
 async function shown(db: Database, form: FormRow, role: Role) {
@@ -382,6 +418,10 @@ export default serve({
       }
       if (sent.named !== undefined) named = sent.named === true ? 1 : 0;
       if (audience === "anyone") named = 0;
+      if (form.state === "open") {
+        const why = cannotOpen(audience, next);
+        if (why) throw refuse(409, `${why} The form is open, so close it first or keep it as it was.`);
+      }
 
       const changed = now();
       await db
@@ -389,6 +429,99 @@ export default serve({
         .bind(title, JSON.stringify(next), audience, named, changed, form.id)
         .run();
       return { form: await shown(db, { ...form, title, body: JSON.stringify(next), audience, named, changed }, role) };
+    },
+
+    /** Opens a form, closes it, or makes it a draft again, for its owner and helpers. */
+    "POST /api/forms/:id/state": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const { form, role } = await needRole(db, me, params.id);
+      const to = sentObject(body).state;
+      if (to !== "draft" && to !== "open" && to !== "closed")
+        throw refuse(400, "A form is a draft, open or closed.");
+      if (to === "open") {
+        const why = cannotOpen(form.audience, JSON.parse(form.body) as Body);
+        if (why) throw refuse(409, why);
+      }
+      const changed = now();
+      await db.prepare("UPDATE forms SET state = ?, changed = ? WHERE id = ?").bind(to, changed, form.id).run();
+      return { form: await shown(db, { ...form, state: to, changed }, role) };
+    },
+
+    /** Names the members who help with a form: they can do all its owner can but this and deleting it. */
+    "PUT /api/forms/:id/helpers": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const form = await needOwner(db, me, params.id);
+      const sent = sentObject(body).helpers;
+      if (!Array.isArray(sent) || sent.length > MOST.helpers)
+        throw refuse(400, `Name up to ${MOST.helpers} helpers.`);
+      const helpers = new Map<string, string>();
+      for (const one of sent) {
+        if (!isObject(one)) throw refuse(400, "A helper is a member, by their ID and name.");
+        const id = needText(one.id, 100, "A helper is a member, by their ID and name.");
+        const name = needText(one.name, 200, "A helper is a member, by their ID and name.");
+        // The owner is the owner already.
+        if (id !== form.owner_id) helpers.set(id, name);
+      }
+      await db.batch([
+        db.prepare("DELETE FROM helpers WHERE form_id = ?").bind(form.id),
+        ...[...helpers].map(([id, name]) =>
+          db.prepare("INSERT INTO helpers (form_id, member_id, member_name) VALUES (?, ?, ?)").bind(form.id, id, name),
+        ),
+      ]);
+      return { form: await shown(db, form, "owner") };
+    },
+
+    /** Deletes a form and every answer to it. Only its owner can. */
+    "DELETE /api/forms/:id": async ({ me, db, params }: Asked) => {
+      await ready(db);
+      const form = await needOwner(db, me, params.id);
+      await deleteForm(db, form.id);
+      return { deleted: true };
+    },
+
+    // ---- For the people who run the app: every form, and no answers ----
+
+    "GET /api/all": async ({ me, db }: Asked) => {
+      needManager(me);
+      await ready(db);
+      const { results } = await db
+        .prepare(
+          `SELECT f.id, f.title, f.owner_id, f.owner_name, f.audience, f.named, f.state, f.changed,
+                  (SELECT COUNT(*) FROM answers a WHERE a.form_id = f.id) AS answers
+             FROM forms f ORDER BY f.changed DESC, f.id`,
+        )
+        .all<FormRow & { answers: number }>();
+      return {
+        forms: results.map((form) => ({
+          id: form.id,
+          title: form.title,
+          owner: { id: form.owner_id, name: form.owner_name },
+          audience: form.audience,
+          named: form.named === 1,
+          state: form.state,
+          answers: form.answers,
+          changed: form.changed,
+        })),
+      };
+    },
+
+    /** Closes any form: how the people who run the app stop one that should not be taking answers. */
+    "POST /api/all/:id/close": async ({ me, db, params }: Asked) => {
+      needManager(me);
+      await ready(db);
+      const form = await formRow(db, params.id);
+      if (!form) throw refuse(404, NONE);
+      await db.prepare("UPDATE forms SET state = 'closed', changed = ? WHERE id = ?").bind(now(), form.id).run();
+      return { closed: true };
+    },
+
+    "DELETE /api/all/:id": async ({ me, db, params }: Asked) => {
+      needManager(me);
+      await ready(db);
+      const form = await formRow(db, params.id);
+      if (!form) throw refuse(404, NONE);
+      await deleteForm(db, form.id);
+      return { deleted: true };
     },
   },
 });
