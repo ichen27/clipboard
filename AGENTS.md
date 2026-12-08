@@ -59,4 +59,4 @@ Recorded December 7, 2026, by the owner:
 
 ## Where it stands
 
-December 8, 2026: built and tested on the local preview; merged to `main`. The app ID `clipboard` is created at Slice OS and version 1 is published as a preview, private to the people who run the app; nothing is live. Publishing live needs the owner's word. Checked on the live site: Slice OS lists the preview, and a form link opened while signed out goes to Slice sign-in carrying the form's address. Not checked there: signing in and landing back on the form, the screens, and scanning a QR code.
+December 8, 2026: built and tested on the local preview; merged to `main`. The app ID `clipboard` is created at Slice OS. Version 1 was a preview; version 2, the same code, is live and private (shared with nobody yet). Publishing again, and sharing, need the owner's word. Checked on the live site: Slice OS lists the preview, and a form link opened while signed out goes to Slice sign-in carrying the form's address. Not checked there: signing in and landing back on the form, the screens, and scanning a QR code.
