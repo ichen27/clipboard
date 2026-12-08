@@ -23,6 +23,7 @@ import { downloadCsv } from "../parts/answers.js";
 import { deleteForm, readForm, saveForm, setState } from "../parts/api.js";
 import { Card } from "../parts/card.tsx";
 import { KINDS, audienceWords, countWords, newChoice, newQuestion, stateBadge, stateWord } from "../parts/form.js";
+import { Helpers } from "../parts/helpers.tsx";
 import { Share } from "../parts/share.tsx";
 
 type Form = {
@@ -465,6 +466,7 @@ export default function Edit() {
       <p className="cb-back">
         <Link to="/">Your forms</Link>
       </p>
+      {form.role === "helper" && <p className="cb-fine">This form is {form.owner.name}'s. You help with it.</p>}
       {error && <Notice kind="error">{error}</Notice>}
       {said && <Notice>{said}</Notice>}
       <div className="cb-build">
@@ -598,6 +600,8 @@ export default function Edit() {
               </>
             )}
           </Card>
+
+          {form.role === "owner" && <Helpers form={form} onChanged={(helpers) => setForm({ ...form, helpers })} />}
 
           {form.role === "owner" && (
             <Card title="Delete">

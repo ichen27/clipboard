@@ -7,6 +7,12 @@
       "screen": "home",
       "label": "Forms",
       "icon": "document"
+    },
+    {
+      "screen": "all",
+      "label": "All forms",
+      "icon": "list",
+      "managers": true
     }
   ],
   "events": [

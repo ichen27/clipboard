@@ -299,3 +299,38 @@
 .cb-none {
   color: var(--muted);
 }
+
+/* People: a form's helpers, and the list they are chosen from. */
+.cb-helpers {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.cb-helpers li,
+.cb-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cb-people {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px;
+}
+.cb-people .cb-check {
+  margin: 0;
+  padding: 4px 0;
+}
+.cb-people .cb-check small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.kit-page p.cb-list-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
