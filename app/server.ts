@@ -63,6 +63,9 @@ const MOST = {
   answerBytes: 32 * 1024,
   /** Answers one form takes. */
   answers: 5000,
+  /** Answers in one page for the form's owner, and about how much text of theirs. */
+  page: 500,
+  pageBytes: 500 * 1024,
   short: 500,
   long: 5000,
   title: 200,
@@ -651,6 +654,59 @@ export default serve({
       await ready(db);
       const form = await needOwner(db, me, params.id);
       await deleteForm(db, form.id);
+      return { deleted: true };
+    },
+
+    // ---- The answers, for the form's owner and helpers ----
+
+    /**
+     * A page of a form's answers, in the order of their IDs, which are random. `next` is what
+     * to send as `after` for the page that follows, or null when this was the last.
+     */
+    "GET /api/forms/:id/answers": async ({ me, db, params, url }: Asked) => {
+      await ready(db);
+      const { form } = await needRole(db, me, params.id);
+      const { results } = await db
+        .prepare(
+          "SELECT id, member_id, member_name, at, changed, body FROM answers WHERE form_id = ? AND id > ? ORDER BY id LIMIT ?",
+        )
+        .bind(form.id, url.searchParams.get("after") ?? "", MOST.page + 1)
+        .all<{ id: string; member_id: string | null; member_name: string | null; at: string | null; changed: string | null; body: string }>();
+      const answers = [];
+      let bytes = 0;
+      for (const row of results.slice(0, MOST.page)) {
+        // A page of long answers stops early, so no answer to Slice OS is too large to send.
+        if (answers.length > 0 && bytes + row.body.length > MOST.pageBytes) break;
+        bytes += row.body.length;
+        answers.push({
+          id: row.id,
+          at: row.at,
+          changed: row.changed,
+          by: row.member_id === null ? null : { id: row.member_id, name: row.member_name ?? "" },
+          answers: JSON.parse(row.body) as Answers,
+        });
+      }
+      return { answers, next: answers.length < results.length ? answers[answers.length - 1].id : null };
+    },
+
+    /** Deletes one answer. On a named form that member can then answer again. */
+    "DELETE /api/forms/:id/answers/:answer": async ({ me, db, params }: Asked) => {
+      await ready(db);
+      const { form } = await needRole(db, me, params.id);
+      const there = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND id = ?").bind(form.id, params.answer).first();
+      if (!there) throw refuse(404, "There is no answer here.");
+      await db.prepare("DELETE FROM answers WHERE form_id = ? AND id = ?").bind(form.id, params.answer).run();
+      return { deleted: true };
+    },
+
+    /** Deletes every answer to a form, and the notes of who answered, so everyone can answer again. */
+    "DELETE /api/forms/:id/answers": async ({ me, db, params }: Asked) => {
+      await ready(db);
+      const { form } = await needRole(db, me, params.id);
+      await db.batch([
+        db.prepare("DELETE FROM answers WHERE form_id = ?").bind(form.id),
+        db.prepare("DELETE FROM answered WHERE form_id = ?").bind(form.id),
+      ]);
       return { deleted: true };
     },
 
