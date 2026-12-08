@@ -26,7 +26,25 @@ type Asked = {
   url: URL;
 };
 
-type Body = { description: string; purpose: string; thanks: string; questions: unknown[] };
+type Kind = "short" | "long" | "one" | "any" | "yesno" | "number" | "scale" | "date" | "email";
+type Choice = { id: string; label: string; removed: boolean };
+type Question = {
+  /** Made in the browser and never reused on the form: answers are kept by it. */
+  id: string;
+  kind: Kind;
+  label: string;
+  help: string;
+  required: boolean;
+  /** Taken off the form, but kept because answers were given to it. */
+  removed: boolean;
+  choices?: Choice[];
+  min?: number | null;
+  max?: number | null;
+  top?: 5 | 10;
+  low?: string;
+  high?: string;
+};
+type Body = { description: string; purpose: string; thanks: string; questions: Question[] };
 type FormRow = {
   id: string;
   owner_id: string;
@@ -40,7 +58,24 @@ type FormRow = {
   changed: string;
 };
 
-const MOST = { title: 200, forms: 50 };
+const MOST = {
+  title: 200,
+  forms: 50,
+  /** Questions on a form, and questions kept in all, the removed ones included. */
+  questions: 50,
+  kept: 100,
+  label: 200,
+  help: 500,
+  choices: 30,
+  choicesKept: 60,
+  choice: 100,
+  description: 2000,
+  line: 300,
+  end: 40,
+};
+const KINDS: readonly Kind[] = ["short", "long", "one", "any", "yesno", "number", "scale", "date", "email"];
+/** An ID a question or a choice is kept by. It is a key in every answer, so it is kept plain. */
+const ID = /^[a-z0-9]{6,12}$/;
 const NONE = "There is no form here.";
 const THANKS = "Thank you. Your answer was sent.";
 
@@ -94,6 +129,113 @@ function needText(value: unknown, most: number, sentence: string): string {
 }
 
 const now = () => new Date().toISOString();
+
+/** Text of up to `most` characters once trimmed; nothing sent is no text. */
+function someText(value: unknown, most: number, sentence: string): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") throw refuse(400, sentence);
+  const text = value.trim();
+  if (text.length > most) throw refuse(400, sentence);
+  return text;
+}
+
+// ---- A form's questions ---------------------------------------------------------------------
+
+/** One question as it is kept: only what its kind has, whatever else was sent. */
+function checkQuestion(sent: unknown, at: number): Question {
+  const where = `Question ${at}: `;
+  const no = (sentence: string) => refuse(400, where + sentence);
+  if (!isObject(sent)) throw no("it is not a question.");
+  if (typeof sent.id !== "string" || !ID.test(sent.id)) throw no("its ID is not one a form can keep.");
+  if (!KINDS.includes(sent.kind as Kind)) throw no("choose a kind of question.");
+  const question: Question = {
+    id: sent.id,
+    kind: sent.kind as Kind,
+    label: needText(sent.label, MOST.label, `${where}write the question, in up to ${MOST.label} characters.`),
+    help: someText(sent.help, MOST.help, `${where}keep the help to ${MOST.help} characters.`),
+    required: sent.required === true,
+    removed: sent.removed === true,
+  };
+  if (question.kind === "one" || question.kind === "any") {
+    if (!Array.isArray(sent.choices)) throw no("write at least two choices.");
+    if (sent.choices.length > MOST.choicesKept) throw no(`a question can have up to ${MOST.choices} choices.`);
+    const seen = new Set<string>();
+    question.choices = sent.choices.map((choice: unknown) => {
+      if (!isObject(choice) || typeof choice.id !== "string" || !ID.test(choice.id) || seen.has(choice.id))
+        throw no("one of its choices cannot be kept.");
+      seen.add(choice.id);
+      return {
+        id: choice.id,
+        label: needText(choice.label, MOST.choice, `${where}write each choice, in up to ${MOST.choice} characters.`),
+        removed: choice.removed === true,
+      };
+    });
+    const offered = question.choices.filter((choice) => !choice.removed).length;
+    if (!question.removed && offered < 2) throw no("write at least two choices.");
+    if (offered > MOST.choices) throw no(`a question can have up to ${MOST.choices} choices.`);
+  }
+  if (question.kind === "number") {
+    const bound = (value: unknown) => {
+      if (value === undefined || value === null) return null;
+      if (typeof value !== "number" || !Number.isFinite(value)) throw no("its lowest and highest must be numbers.");
+      return value;
+    };
+    question.min = bound(sent.min);
+    question.max = bound(sent.max);
+    if (question.min !== null && question.max !== null && question.min > question.max)
+      throw no("the lowest number is above the highest.");
+  }
+  if (question.kind === "scale") {
+    if (sent.top !== 5 && sent.top !== 10) throw no("a scale goes to 5 or to 10.");
+    question.top = sent.top;
+    question.low = someText(sent.low, MOST.end, `${where}keep each end's label to ${MOST.end} characters.`);
+    question.high = someText(sent.high, MOST.end, `${where}keep each end's label to ${MOST.end} characters.`);
+  }
+  return question;
+}
+
+/**
+ * A form's questions and settings as they will be kept, from what was sent and what is kept now.
+ * Once a form has answers, nothing an answer may point at is ever dropped: a question or a
+ * choice that was left out stays, marked removed, so the answers given to it still read.
+ */
+function checkBody(sent: unknown, kept: Body, hasAnswers: boolean): Body {
+  if (!isObject(sent)) throw refuse(400, "Send the form's questions and settings.");
+  if (!Array.isArray(sent.questions)) throw refuse(400, "Send the form's questions as a list.");
+  if (sent.questions.length > MOST.kept) throw refuse(400, `A form can have up to ${MOST.questions} questions.`);
+  const seen = new Set<string>();
+  let questions = sent.questions.map((item: unknown, index: number) => {
+    const question = checkQuestion(item, index + 1);
+    if (seen.has(question.id)) throw refuse(400, `Question ${index + 1}: it has the same ID as another question.`);
+    seen.add(question.id);
+    return question;
+  });
+  if (hasAnswers) {
+    for (const was of kept.questions) {
+      const is = questions.find((question) => question.id === was.id);
+      if (!is) questions.push({ ...was, removed: true });
+      else if (is.choices && was.choices && is.kind === was.kind)
+        for (const choice of was.choices)
+          if (!is.choices.some((one) => one.id === choice.id)) is.choices.push({ ...choice, removed: true });
+    }
+  } else {
+    questions = questions
+      .filter((question) => !question.removed)
+      .map((question) =>
+        question.choices ? { ...question, choices: question.choices.filter((choice) => !choice.removed) } : question,
+      );
+  }
+  if (questions.filter((question) => !question.removed).length > MOST.questions)
+    throw refuse(400, `A form can have up to ${MOST.questions} questions.`);
+  if (questions.length > MOST.kept)
+    throw refuse(400, "This form has had too many questions to keep another. Make a new form.");
+  return {
+    description: someText(sent.description, MOST.description, "Keep the description to 2,000 characters."),
+    purpose: someText(sent.purpose, MOST.line, `Keep what happens to the answers to ${MOST.line} characters.`),
+    thanks: someText(sent.thanks, MOST.line, `Keep the thank-you line to ${MOST.line} characters.`) || THANKS,
+    questions,
+  };
+}
 
 // ---- Who may do what to a form --------------------------------------------------------------
 
@@ -220,6 +362,33 @@ export default serve({
       await ready(db);
       const { form, role } = await needRole(db, me, params.id);
       return { form: await shown(db, form, role) };
+    },
+
+    /** Saves a form's title, questions and settings, for its owner and helpers. */
+    "PUT /api/forms/:id": async ({ me, db, params, body }: Asked) => {
+      await ready(db);
+      const { form, role } = await needRole(db, me, params.id);
+      const sent = sentObject(body);
+      const title = needText(sent.title, MOST.title, `Give the form a title of up to ${MOST.title} characters.`);
+      const has = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? LIMIT 1").bind(form.id).first();
+      const kept = JSON.parse(form.body) as Body;
+      const next = checkBody(sent.body, kept, has !== null);
+
+      let { audience, named } = form;
+      if (sent.audience !== undefined) {
+        if (sent.audience !== "members" && sent.audience !== "anyone")
+          throw refuse(400, "Choose who fills the form in: members of Slice, or anyone with the link.");
+        audience = sent.audience;
+      }
+      if (sent.named !== undefined) named = sent.named === true ? 1 : 0;
+      if (audience === "anyone") named = 0;
+
+      const changed = now();
+      await db
+        .prepare("UPDATE forms SET title = ?, body = ?, audience = ?, named = ?, changed = ? WHERE id = ?")
+        .bind(title, JSON.stringify(next), audience, named, changed, form.id)
+        .run();
+      return { form: await shown(db, { ...form, title, body: JSON.stringify(next), audience, named, changed }, role) };
     },
   },
 });
