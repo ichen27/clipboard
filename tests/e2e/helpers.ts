@@ -29,3 +29,51 @@ export async function noSidewaysScroll(page: Page): Promise<void> {
 
 /** A phone held upright. */
 export const PHONE = { width: 390, height: 844 };
+
+/** A desktop window. */
+export const DESK = { width: 1280, height: 800 };
+
+/** Keeps a picture of the screen as it stands, under .preview/screens/, for the repository's docs. */
+export async function picture(page: Page, name: string): Promise<void> {
+  await page.screenshot({ path: `.preview/screens/${name}.png`, fullPage: true });
+}
+
+/** Makes a form from the list of forms and lands in its builder. Answers the form's ID. */
+export async function makeForm(
+  page: Page,
+  title: string,
+  kind: "members with names" | "members, anonymous" | "anyone" = "members with names",
+): Promise<string> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New form" }).click();
+  const dialog = page.getByRole("dialog", { name: "New form" });
+  await dialog.getByLabel("Title").fill(title);
+  if (kind === "anyone") await dialog.getByLabel("Who fills it in").selectOption("anyone");
+  if (kind === "members, anonymous") await dialog.getByLabel("Names").selectOption("anonymous");
+  await dialog.getByRole("button", { name: "Make the form" }).click();
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  return new URL(page.url()).searchParams.get("f")!;
+}
+
+/** Adds a question in the builder. Choices are written for the two kinds that need them. */
+export async function addQuestion(
+  page: Page,
+  kind: string,
+  wording: string,
+  more: { choices?: string[]; required?: boolean } = {},
+): Promise<void> {
+  await page.getByRole("button", { name: "Add a question" }).click();
+  const dialog = page.getByRole("dialog", { name: "New question" });
+  await dialog.getByLabel("Kind").selectOption({ label: kind });
+  await dialog.getByLabel("Question", { exact: true }).fill(wording);
+  for (const [at, choice] of (more.choices ?? []).entries()) {
+    if (at >= 2) await dialog.getByRole("button", { name: "Add a choice" }).click();
+    await dialog.getByLabel(`Choice ${at + 1}`, { exact: true }).fill(choice);
+  }
+  if (more.required) await dialog.getByLabel("People must answer this").check();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** The questions' wordings, in the order the screen shows them: await expect(wordings(page)).toHaveText([...]). */
+export const wordings = (page: Page) => page.locator(".cb-q-label");

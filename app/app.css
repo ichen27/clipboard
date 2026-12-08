@@ -1,0 +1,162 @@
+/* A form's own look, shared with the screen for people outside Slice. */
+@import url("/open/app.css");
+
+/* Said to a screen reader and not drawn. */
+.cb-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.kit-page p.cb-fine,
+.kit-dialog p.cb-fine {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.kit-page p.cb-back {
+  margin: -8px 0 16px;
+  font-size: 13px;
+}
+
+/* The list of forms. */
+.cb-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cb-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cb-list li:first-child {
+  padding-top: 0;
+}
+.cb-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.cb-list-main {
+  min-width: 0;
+}
+.cb-list-main > .kit-link {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kit-page p.cb-list-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cb-list-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The builder: the form on the left, what is true of it on the right. */
+.cb-build {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  align-items: start;
+  gap: 20px;
+}
+.cb-build > div {
+  min-width: 0;
+}
+@media (max-width: 960px) {
+  .cb-build {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cb-build .cb-form {
+  gap: 0;
+}
+.cb-build .cb-q {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cb-build .cb-q:first-child {
+  padding-top: 0;
+}
+.cb-q-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+.cb-q-tools .kit-button {
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+@media (pointer: coarse) {
+  .cb-q-tools .kit-button {
+    min-height: 44px;
+  }
+}
+.cb-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+}
+
+/* A tick box with its words beside it. */
+.cb-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control);
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.cb-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+/* A choice being written, with the button that takes it away. */
+.cb-choice {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 480px;
+  margin: 0 0 12px;
+}
+.cb-choice .kit-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.cb-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  max-width: 480px;
+}
+.kit-dialog .kit-notice {
+  margin: 0 0 16px;
+}
+.cb-actions-tight {
+  margin: 0 0 16px;
+}
+.kit-page p.cb-after {
+  margin: 12px 0 0;
+}
