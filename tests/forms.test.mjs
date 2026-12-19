@@ -37,6 +37,7 @@ test("a member makes a form and reads it back as its owner", async () => {
     owner: { id: "m1", name: "Avery Alder" },
     role: "owner",
     answers: 0,
+    answeredScales: [],
     helpers: [],
     made: form.made,
     changed: form.changed,

@@ -23,6 +23,7 @@ type Told = {
   kind: Question["kind"];
   label: string;
   answered: number;
+  outside?: number;
   counts?: { id: string; label: string; count: number }[];
   average?: number | null;
   lowest?: number | null;
@@ -44,6 +45,12 @@ export function Summary({ form, answers }: { form: Form; answers: Answer[] }) {
           <p className="cb-fine">
             {question.answered.toLocaleString("en-US")} of {told.count.toLocaleString("en-US")} answered
           </p>
+          {question.outside ? (
+            <Notice kind="error">
+              {countWords(question.outside, "rating")} outside this scale. The chart and average exclude these answers.
+              Review the original values in the table or CSV.
+            </Notice>
+          ) : null}
           {question.kind === "scale" && question.average != null && <p>Average {round(question.average)}</p>}
           {question.counts && (
             <ul className="cb-bars">

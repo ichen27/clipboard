@@ -45,7 +45,7 @@ function told(question, given) {
         label: String(step + 1),
         count: fits.filter((answer) => answer === step + 1).length,
       }));
-      return { ...base, answered: fits.length, counts, average: average(fits) };
+      return { ...base, answered: fits.length, counts, average: average(fits), outside: given.length - fits.length };
     }
     case "number": {
       const fits = given.filter((answer) => typeof answer === "number" && Number.isFinite(answer));

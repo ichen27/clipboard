@@ -24,6 +24,8 @@ Limits to know about:
 - A form has up to 50 questions and takes up to 5,000 answers. A member can have 50 forms.
 - Helpers are picked from the people Slice OS says hold a position or sit on a project team this semester. A member who is neither cannot be named a helper.
 
+When you remove a question, its column stays in the table and CSV, even if a member later edits another answer. A scale stays editable until someone rates it. For a different scale after that, add a new question. Summary flags any older ratings outside the current range and leaves them out of the average. Check the table or CSV for their original values.
+
 Not in this version: questions that depend on an earlier answer, forms with several pages, file uploads, email of any kind, a closing date, a viewer for CSV files from elsewhere, and styled QR codes.
 
 ## What is in the repository

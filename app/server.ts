@@ -466,12 +466,25 @@ const deleteForm = (db: Database, id: string) =>
 
 /** A form as its owner and helpers are shown it. */
 async function shown(db: Database, form: FormRow, role: Role) {
-  const [count, helpers] = await Promise.all([
+  const body = JSON.parse(form.body) as Body;
+  const scales = body.questions.filter((q) => !q.removed && q.kind === "scale").map((q) => q.id);
+  const [count, helpers, ratings] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS n FROM answers WHERE form_id = ?").bind(form.id).first<{ n: number }>(),
     db
       .prepare("SELECT member_id AS id, member_name AS name FROM helpers WHERE form_id = ? ORDER BY member_name")
       .bind(form.id)
       .all<{ id: string; name: string }>(),
+    // A skipped rating stays editable even if other questions already have answers.
+    scales.length
+      ? db
+          .prepare(
+            `SELECT q.value AS id FROM json_each(?) q WHERE EXISTS (
+               SELECT 1 FROM answers WHERE form_id = ? AND json_extract(body, '$."' || q.value || '"') IS NOT NULL
+             )`,
+          )
+          .bind(JSON.stringify(scales), form.id)
+          .all<{ id: string }>()
+      : { results: [] },
   ]);
   return {
     id: form.id,
@@ -479,7 +492,8 @@ async function shown(db: Database, form: FormRow, role: Role) {
     audience: form.audience,
     named: form.named === 1,
     state: form.state,
-    body: JSON.parse(form.body) as Body,
+    body,
+    answeredScales: ratings.results.map((one) => one.id),
     owner: { id: form.owner_id, name: form.owner_name },
     role,
     answers: count?.n ?? 0,
@@ -575,11 +589,15 @@ export default serve({
         // An answer is read by its question's kind, so a kind is fixed once an answer holds it.
         for (const [at, question] of next.questions.entries()) {
           const was = kept.questions.find((one) => one.id === question.id);
-          if (!was || was.kind === question.kind) continue;
+          if (!was) continue;
+          const scaleChanged = was.kind === "scale" && question.kind === "scale" && was.top !== question.top;
+          if (was.kind === question.kind && !scaleChanged) continue;
           const held = await db
             .prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND json_extract(body, ?) IS NOT NULL LIMIT 1")
             .bind(form.id, `$."${question.id}"`)
             .first();
+          if (held && scaleChanged)
+            throw refuse(409, `Question ${at + 1} already has ratings. Add a new question for a different scale.`);
           if (held) throw refuse(409, `Question ${at + 1} already has answers, so its kind cannot change.`);
         }
       }
@@ -739,23 +757,30 @@ export default serve({
     "POST /api/fill/:id": async ({ me, db, params, body }: Asked) => {
       await ready(db);
       const form = await needOpen(db, params.id, "members");
-      const checked = checkAnswers(toFill(form).body, sentObject(body).answers);
+      const { body: definition, shown } = toFill(form);
+      const checked = checkAnswers(definition, sentObject(body).answers);
       if ("problems" in checked) return { sent: false, problems: checked.problems };
       const kept = JSON.stringify(checked.answers);
 
       if (form.named === 1) {
         const mine = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND member_id = ?").bind(form.id, me.id).first();
         if (!mine && (await answerCount(db, form.id)) >= MOST.answers) throw refuse(409, FULL);
-        // One statement, so two sends that arrive together leave one answer: the database's own
-        // rule that a member has one answer a form decides it, not a read followed by a write.
-        await db
+        // A JSON merge patch replaces every visible answer. Null clears an optional field.
+        // Removed questions stay untouched in the stored row, even with simultaneous edits.
+        const patch = JSON.stringify(Object.fromEntries(
+          shown.questions.map(({ id }) => [id, checked.answers[id] ?? null]),
+        ));
+        const saved = await db
           .prepare(
             `INSERT INTO answers (id, form_id, member_id, member_name, at, changed, body) VALUES (?, ?, ?, ?, ?, NULL, ?)
              ON CONFLICT (form_id, member_id) WHERE member_id IS NOT NULL
-             DO UPDATE SET body = excluded.body, member_name = excluded.member_name, changed = excluded.at`,
+             DO UPDATE SET body = json_patch(answers.body, ?), member_name = excluded.member_name, changed = excluded.at
+             WHERE length(CAST(json_patch(answers.body, ?) AS BLOB)) <= ?
+             RETURNING id`,
           )
-          .bind(crypto.randomUUID(), form.id, me.id, me.name, now(), kept)
-          .run();
+          .bind(crypto.randomUUID(), form.id, me.id, me.name, now(), kept, patch, patch, MOST.answerBytes)
+          .first();
+        if (!saved) throw refuse(413, "That answer is too long to keep, including answers to removed questions.");
         return { sent: true };
       }
 
