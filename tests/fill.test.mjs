@@ -1,3 +1,4 @@
+import { toCsv } from "../app/parts/csv.js";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { member, startApp } from "./helpers/app.mjs";
@@ -290,4 +291,28 @@ test("once a question has answers its kind cannot change, and the form's audienc
   assert.deepEqual([names.status, names.body], [409, { error: "This form has answers, so whether names are kept cannot change." }]);
   // Sending what the form already is changes nothing, so it is not refused.
   assert.equal((await save(form, NINE, { audience: "members", named: true })).status, 200);
+});
+
+test("editing a named answer preserves removed questions and clears omitted visible answers", async () => {
+  const questions = [q("idea01", "short"), q("notes1", "short"), q("extra1", "short"), q("yesno1", "yesno")];
+  const form = await open({}, questions);
+  await fill(form, { idea01: "Breakfast", notes1: "Pancakes", extra1: "Coffee", yesno1: false });
+  const saved = (await save(form, questions.slice(1, 3))).body.form;
+  const reopened = (await app.ask(riley, "GET", `/api/fill/${form.id}`)).body;
+  assert.deepEqual(reopened.form.questions.map((one) => one.id), ["notes1", "extra1"]);
+  assert.deepEqual((await fill(form, { notes1: "Waffles" })).body, { sent: true });
+  const { answers } = (await app.ask(avery, "GET", `/api/forms/${form.id}/answers`)).body;
+  assert.deepEqual(answers.map((row) => row.answers), [{ idea01: "Breakfast", notes1: "Waffles", yesno1: false }]);
+  assert.match(toCsv(saved, answers), /,Waffles,,Breakfast,No\r\n$/);
+  assert.equal((await fill(form, { idea01: "Change a removed answer" })).status, 409);
+});
+
+test("an edit over the saved size limit leaves the original named answer intact", async () => {
+  const old = Array.from({ length: 6 }, (_, i) => q(`large${i}`, "long"));
+  const form = await open({}, old);
+  const original = Object.fromEntries(old.map((question) => [question.id, "a".repeat(5000)]));
+  assert.deepEqual((await fill(form, original)).body, { sent: true });
+  await save(form, [q("newone", "long")]);
+  assert.equal((await fill(form, { newone: "b".repeat(5000) })).status, 413);
+  assert.deepEqual(JSON.parse((await rows(form))[0].body), original);
 });

@@ -739,23 +739,30 @@ export default serve({
     "POST /api/fill/:id": async ({ me, db, params, body }: Asked) => {
       await ready(db);
       const form = await needOpen(db, params.id, "members");
-      const checked = checkAnswers(toFill(form).body, sentObject(body).answers);
+      const { body: definition, shown } = toFill(form);
+      const checked = checkAnswers(definition, sentObject(body).answers);
       if ("problems" in checked) return { sent: false, problems: checked.problems };
       const kept = JSON.stringify(checked.answers);
 
       if (form.named === 1) {
         const mine = await db.prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND member_id = ?").bind(form.id, me.id).first();
         if (!mine && (await answerCount(db, form.id)) >= MOST.answers) throw refuse(409, FULL);
-        // One statement, so two sends that arrive together leave one answer: the database's own
-        // rule that a member has one answer a form decides it, not a read followed by a write.
-        await db
+        // A JSON merge patch replaces every visible answer. Null clears an optional field.
+        // Removed questions stay untouched in the stored row, even with simultaneous edits.
+        const patch = JSON.stringify(Object.fromEntries(
+          shown.questions.map(({ id }) => [id, checked.answers[id] ?? null]),
+        ));
+        const saved = await db
           .prepare(
             `INSERT INTO answers (id, form_id, member_id, member_name, at, changed, body) VALUES (?, ?, ?, ?, ?, NULL, ?)
              ON CONFLICT (form_id, member_id) WHERE member_id IS NOT NULL
-             DO UPDATE SET body = excluded.body, member_name = excluded.member_name, changed = excluded.at`,
+             DO UPDATE SET body = json_patch(answers.body, ?), member_name = excluded.member_name, changed = excluded.at
+             WHERE length(CAST(json_patch(answers.body, ?) AS BLOB)) <= ?
+             RETURNING id`,
           )
-          .bind(crypto.randomUUID(), form.id, me.id, me.name, now(), kept)
-          .run();
+          .bind(crypto.randomUUID(), form.id, me.id, me.name, now(), kept, patch, patch, MOST.answerBytes)
+          .first();
+        if (!saved) throw refuse(413, "That answer is too long to keep, including answers to removed questions.");
         return { sent: true };
       }
 
