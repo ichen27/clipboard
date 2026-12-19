@@ -466,12 +466,25 @@ const deleteForm = (db: Database, id: string) =>
 
 /** A form as its owner and helpers are shown it. */
 async function shown(db: Database, form: FormRow, role: Role) {
-  const [count, helpers] = await Promise.all([
+  const body = JSON.parse(form.body) as Body;
+  const scales = body.questions.filter((q) => !q.removed && q.kind === "scale").map((q) => q.id);
+  const [count, helpers, ratings] = await Promise.all([
     db.prepare("SELECT COUNT(*) AS n FROM answers WHERE form_id = ?").bind(form.id).first<{ n: number }>(),
     db
       .prepare("SELECT member_id AS id, member_name AS name FROM helpers WHERE form_id = ? ORDER BY member_name")
       .bind(form.id)
       .all<{ id: string; name: string }>(),
+    // A skipped rating stays editable even if other questions already have answers.
+    scales.length
+      ? db
+          .prepare(
+            `SELECT q.value AS id FROM json_each(?) q WHERE EXISTS (
+               SELECT 1 FROM answers WHERE form_id = ? AND json_extract(body, '$."' || q.value || '"') IS NOT NULL
+             )`,
+          )
+          .bind(JSON.stringify(scales), form.id)
+          .all<{ id: string }>()
+      : { results: [] },
   ]);
   return {
     id: form.id,
@@ -479,7 +492,8 @@ async function shown(db: Database, form: FormRow, role: Role) {
     audience: form.audience,
     named: form.named === 1,
     state: form.state,
-    body: JSON.parse(form.body) as Body,
+    body,
+    answeredScales: ratings.results.map((one) => one.id),
     owner: { id: form.owner_id, name: form.owner_name },
     role,
     answers: count?.n ?? 0,
@@ -575,11 +589,15 @@ export default serve({
         // An answer is read by its question's kind, so a kind is fixed once an answer holds it.
         for (const [at, question] of next.questions.entries()) {
           const was = kept.questions.find((one) => one.id === question.id);
-          if (!was || was.kind === question.kind) continue;
+          if (!was) continue;
+          const scaleChanged = was.kind === "scale" && question.kind === "scale" && was.top !== question.top;
+          if (was.kind === question.kind && !scaleChanged) continue;
           const held = await db
             .prepare("SELECT 1 AS yes FROM answers WHERE form_id = ? AND json_extract(body, ?) IS NOT NULL LIMIT 1")
             .bind(form.id, `$."${question.id}"`)
             .first();
+          if (held && scaleChanged)
+            throw refuse(409, `Question ${at + 1} already has ratings. Add a new question for a different scale.`);
           if (held) throw refuse(409, `Question ${at + 1} already has answers, so its kind cannot change.`);
         }
       }

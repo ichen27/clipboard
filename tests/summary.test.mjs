@@ -94,5 +94,6 @@ test("an answer that no longer fits its question is passed over, not counted wro
   assert.deepEqual(act.counts.map((one) => one.count), [0, 0]);
   assert.deepEqual(come.counts.map((one) => one.count), [0, 0]);
   assert.deepEqual(rate.counts.map((one) => one.count), [0, 0, 0, 0, 0]);
+  assert.equal(rate.outside, 1, "an old out-of-range rating is flagged for the owner");
   assert.equal(seats.highest, null);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DESK, PHONE, accessible, actAs, addQuestion, makeForm, noSidewaysScroll, picture, wordings } from "./helpers";
+import { DESK, PHONE, accessible, actAs, addQuestion, makeForm, noSidewaysScroll, picture, q, seedForm, wordings } from "./helpers";
 
 const NINE = [
   ["Short answer", "Your name"],
@@ -174,4 +174,27 @@ test("someone else's form, and no form, are the same to the builder", async ({ p
   await expect(page.getByRole("alert")).toHaveText("There is no form here.");
   await page.goto("/edit");
   await expect(page.getByRole("alert")).toHaveText("There is no form here.");
+});
+
+test("only a scale with a recorded rating is fixed in the builder", async ({ page }) => {
+  const id = await seedForm(page, {
+    title: "Two ratings",
+    questions: [q(1, "scale", "First rating", { top: 10 }), q(2, "scale", "Second rating", { top: 5 })],
+  });
+  const response = await page.request.post(`/api/fill/${id}`, { data: { answers: { q1aaaaaa: 9 } } });
+  expect(await response.json()).toEqual({ sent: true });
+  await page.goto(`/edit?f=${id}`);
+  await page.getByRole("button", { name: "Edit question 1" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/Add a new question for a different scale/)).toBeVisible();
+  await expect(dialog.getByLabel("Goes from 1 to")).toHaveCount(0);
+  for (const viewport of [DESK, PHONE]) {
+    await page.setViewportSize(viewport);
+    await accessible(page);
+    await noSidewaysScroll(page);
+  }
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Edit question 2" }).click();
+  await dialog.getByLabel("Goes from 1 to").selectOption("10");
+  await expect(dialog.getByLabel("What 10 means")).toBeVisible();
 });

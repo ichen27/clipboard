@@ -36,6 +36,7 @@ type Form = {
   owner: { id: string; name: string };
   role: "owner" | "helper";
   answers: number;
+  answeredScales: string[];
   helpers: { id: string; name: string }[];
 };
 /** What the builder is changing. Questions and choices that were removed are not in it. */
@@ -71,11 +72,13 @@ const About = ({ children }: { children: string }) => <span className="cb-hidden
 function QuestionEditor({
   start,
   kindFixed,
+  scaleFixed,
   onDone,
   onCancel,
 }: {
   start: Question;
   kindFixed: boolean;
+  scaleFixed: boolean;
   onDone: (question: Question) => void;
   onCancel: () => void;
 }) {
@@ -182,12 +185,16 @@ function QuestionEditor({
       )}
       {question.kind === "scale" && (
         <>
-          <Select
-            label="Goes from 1 to"
-            value={String(question.top ?? 5)}
-            onChange={(top) => set({ top: top === "10" ? 10 : 5 })}
-            options={["5", "10"]}
-          />
+          {scaleFixed ? (
+            <p className="cb-fine">This question has ratings from 1 to {question.top}. Add a new question for a different scale.</p>
+          ) : (
+            <Select
+              label="Goes from 1 to"
+              value={String(question.top ?? 5)}
+              onChange={(top) => set({ top: top === "10" ? 10 : 5 })}
+              options={["5", "10"]}
+            />
+          )}
           <div className="cb-pair">
             <Field label="What 1 means" value={question.low ?? ""} onChange={(low) => set({ low })} maxLength={40} note="Optional." />
             <Field
@@ -625,6 +632,7 @@ export default function Edit() {
           <QuestionEditor
             start={editing.question}
             kindFixed={fixed && kept.has(editing.question.id)}
+            scaleFixed={form.answeredScales.includes(editing.question.id)}
             onCancel={() => setEditing(null)}
             onDone={(question) => {
               change({

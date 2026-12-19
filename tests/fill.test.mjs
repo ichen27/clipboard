@@ -1,4 +1,5 @@
 import { toCsv } from "../app/parts/csv.js";
+import { summarize } from "../app/parts/summary.js";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { member, startApp } from "./helpers/app.mjs";
@@ -315,4 +316,23 @@ test("an edit over the saved size limit leaves the original named answer intact"
   await save(form, [q("newone", "long")]);
   assert.equal((await fill(form, { newone: "b".repeat(5000) })).status, 413);
   assert.deepEqual(JSON.parse((await rows(form))[0].body), original);
+});
+
+test("a scale can change until its own first rating, then its range and past ratings stay together", async () => {
+  for (const [top, other, vote] of [[10, 5, 9], [5, 10, 4]]) {
+    const questions = (max) => [q("short1", "short"), q("scale1", "scale", { top: max })];
+    const form = await open({}, questions(other));
+    await fill(form, { short1: "No rating yet" });
+    assert.equal((await save(form, questions(top))).status, 200);
+    await fill(form, { scale1: vote }, sam);
+    const refused = await save(form, questions(other));
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /new question/);
+    const current = (await save(form, [q("short1", "short", { label: "Updated" }), questions(top)[1]])).body.form;
+    assert.deepEqual(current.answeredScales, ["scale1"]);
+    const { answers } = (await app.ask(avery, "GET", `/api/forms/${form.id}/answers`)).body;
+    const rating = summarize(current, answers).questions[1];
+    assert.deepEqual([rating.answered, rating.average, rating.outside], [1, vote, 0]);
+    assert.ok(toCsv(current, answers).includes(`,${vote}\r\n`));
+  }
 });
